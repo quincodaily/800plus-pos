@@ -395,7 +395,7 @@ async function checkout(){const t=calc(),e=$('ce'),sp=S.dm==='senior'||S.dm==='p
   if(!(cash>=t.tot)){e.textContent='Amount received is less than the total.';return}
   for(const c of S.cart){const p=prod(c.id);if(!p||days(p.expiry)<0){e.textContent='Expiry problem with '+(p?p.name:'an item')+'.';return}if(navigator.onLine&&p.stock<c.qty){e.textContent='Not enough stock: '+p.name;return}}
   const s={id:crypto.randomUUID(),ts:Date.now(),cashier:S.me,items:S.cart.map(c=>({id:c.id,name:prod(c.id).name,qty:c.qty,price:prod(c.id).price})),subtotal:t.sub,discType:t.disc?S.dm:'none',discVal:S.dval,idNo:(sp||S.saleType)?S.idn:'',discount:t.disc,total:t.tot,pay:S.pay,cash,change:cash-t.tot,rx:t.rx,offline:!navigator.onLine};
-  const q=LS.get('pos_q',[]);q.push(s);if(!LS.set('pos_q',q)){e.textContent='This computer cannot save the sale (storage full or blocked). Sale NOT recorded.';return}
+  const q=LS.get('pos_q',[]);q.push(s);if(!LS.set('pos_q',q)){e.textContent='This computer cannot save the sale (storage full or blocked). Sale NOT recorded.';return}loyQueue(s);
   await flush();
   const bad=LS.get('pos_f',[]).find(x=>x.s.id===s.id);
   if(bad){LS.set('pos_f',LS.get('pos_f',[]).filter(x=>x.s.id!==s.id));await load('products');paint();const e2=$('ce');if(e2)e2.textContent=bad.msg+'. Sale NOT recorded.';return}
@@ -1676,5 +1676,161 @@ async function pmDel(id){
   if(!confirm('Delete this promo? The product goes back to its regular price.'))return;
   const r=await sb.from('promos').delete().eq('id',id);if(r.error)return alert(r.error.message);
   await loadPromos()}
+</script>
+<style id="v18css">
+.avl{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#b3121b,#d4a017);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;flex:none}
+.ptb{display:inline-block;font-weight:800;font-size:15px;color:var(--red)}
+.pos-tx{color:var(--ok);font-weight:700}.neg-tx{color:var(--red);font-weight:700}
+</style>
+<script id="v18js">
+/* ===== v18: loyalty cards (P100 = 1 point). Cashier attaches a card to the sale; admin has a Loyalty tab ===== */
+S.loy=[];S.loyLd=0;S.loyErr='';S.loyF={n:10,pg:1,sort:'points'};S.loyCard=null;S.loyLast=null;S.loyBusy=0;S.loyEdit='';
+IC.loy='<rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>';
+(function(){const i=NAV.findIndex(g=>g[0]==='System');NAV.splice(i<0?NAV.length:i,0,['Customers',[['loy','Loyalty','loy']]])})();
+TITLES.loy=['Loyalty','Cardholders and their points (P100 = 1 point)'];
+const isCashierOnly=()=>{const u=user();return !!u&&u.role==='cashier'};
+const ptsOf=t=>Math.floor((+t||0)/100);
+async function rpcL(fn,args){
+  const {data,error}=await sb.rpc(fn,args);
+  if(error){const m=error.message||'Error';throw new Error(/could not find the function|schema cache/i.test(m)?'The database needs loyalty.sql first (see README).':m)}
+  return data}
+
+/* ===== cashier: loyalty card button ===== */
+function loyPaint(){
+  if(!isCashierOnly())return;
+  const t=document.getElementById('tots');if(!t)return;
+  const c=S.loyCard;
+  t.insertAdjacentHTML('beforebegin',c?
+    '<div class="rb" id="loyb"><div class="rh">💳 LOYALTY CARD</div><div style="font-weight:700">'+esc(c.name)+'</div><div class="sm">Card '+esc(c.card_no)+' · '+c.points+' points</div><div class="sm" id="loyE" style="color:var(--ok);font-weight:700"></div><button class="x" style="margin-top:6px" onclick="loyClear()">Remove card</button></div>':
+    '<div class="rb" id="loyb"><button style="width:100%" onclick="loyOpen()">💳 Loyalty card</button></div>');
+  loyE()}
+function loyE(){const e=document.getElementById('loyE');if(e&&S.loyCard){const n=ptsOf(calc().tot);e.textContent='This sale earns +'+n+' point'+(n===1?'':'s')}}
+(function(){const p1=paintRail;paintRail=function(){p1();try{loyPaint()}catch(e){console.error(e)}}})();
+(function(){const t1=paintTot;paintTot=function(){t1();try{loyE()}catch(e){}}})();
+function loyClear(){S.loyCard=null;paintRail()}
+function loyOpen(){
+  modal('<h3 style="margin-top:0;color:var(--red)">💳 Loyalty card</h3><label>Card number (scan or type) or phone</label><input id="ly_no" autocomplete="off" placeholder="Scan the card…" onkeydown="if(event.key===\'Enter\')loyFind()"><div style="display:flex;gap:8px;margin-top:12px"><button onclick="closeModal()">Cancel</button><button class="p" style="flex:1" onclick="loyFind()">Find</button></div><div id="ly_res" style="margin-top:12px"></div>');
+  setTimeout(()=>{const e=document.getElementById('ly_no');if(e)e.focus()},60)}
+async function loyFind(){
+  const no=v('ly_no').trim(),r=$('ly_res');if(!no)return;
+  if(!navigator.onLine){r.innerHTML='<div class="err">Loyalty cards need an internet connection.</div>';return}
+  try{
+    const esc2=no.replace(/[\\%_]/g,'\\$&');
+    let q=await sb.from('loyalty_cards').select('*').ilike('card_no',esc2).limit(1);
+    if(q.error)throw q.error;
+    if(!q.data.length){q=await sb.from('loyalty_cards').select('*').eq('phone',no).limit(1);if(q.error)throw q.error}
+    if(q.data.length){const c=q.data[0];S.loyFound=c;
+      r.innerHTML='<div class="card" style="padding:12px"><b style="font-size:16px">'+esc(c.name)+'</b><div class="sm">Card '+esc(c.card_no)+(c.phone?' · '+esc(c.phone):'')+'</div><div style="margin:6px 0"><span class="ptb">'+c.points+'</span> points</div><button class="p" style="width:100%" onclick="loyAttach()">Attach to this sale</button></div>'}
+    else{S.loyNo=no;
+      r.innerHTML='<div class="sm" style="margin-bottom:8px">No card found for “'+esc(no)+'”. Register it as a new card:</div><label>Customer name</label><input id="ly_name" autocomplete="off"><label>Phone (optional)</label><input id="ly_phone" inputmode="tel" autocomplete="off"><button class="p" style="width:100%;margin-top:10px" id="ly_btn" onclick="loyRegister()">Register card &amp; attach</button><div class="err" id="ly_err"></div>'}}
+  catch(x){r.innerHTML='<div class="err">'+esc(/relation|does not exist|schema cache/i.test(x.message||'')?'The database needs loyalty.sql first (see README).':(x.message||x))+'</div>'}}
+function loyAttach(){S.loyCard=S.loyFound;closeModal();paintRail()}
+async function loyRegister(){
+  const n=v('ly_name').trim(),e=$('ly_err'),b=$('ly_btn');
+  if(!n){e.textContent='Enter the customer name.';return}
+  b.disabled=true;
+  try{const c=await rpcL('loyalty_register',{p_card:S.loyNo,p_name:n,p_phone:v('ly_phone').trim()});S.loyCard=c;closeModal();paintRail();repToast('Card registered for '+c.name)}
+  catch(x){e.textContent=x.message;b.disabled=false}}
+function loyQueue(s){
+  const c=S.loyCard;if(!c)return;
+  const L=LS.get('pos_loy',[]);L.push({sale:s.id,card:c.id,name:c.name,no:c.card_no,pts:ptsOf(s.total),at:Date.now()});LS.set('pos_loy',L);
+  S.loyLast={sale:s.id,name:c.name,no:c.card_no,pts:ptsOf(s.total)}}
+async function loyFlush(show){
+  if(S.loyBusy||!navigator.onLine||!S.uid)return;S.loyBusy=1;
+  try{
+    for(const it of LS.get('pos_loy',[]).slice()){
+      const drop=()=>LS.set('pos_loy',LS.get('pos_loy',[]).filter(x=>x.sale!==it.sale));
+      try{
+        const r=await rpcL('loyalty_earn',{p_card:it.card,p_sale:it.sale});drop();
+        if(S.loyLast&&S.loyLast.sale===it.sale){const e=document.getElementById('loyr');if(e)e.textContent='Points earned: '+r.points+' · Balance: '+r.balance;if(show)repToast(r.name+' earned '+r.points+' point'+(r.points===1?'':'s')+' (balance '+r.balance+')')}
+      }catch(x){
+        const m=String(x.message||x);
+        if(/fetch|network|timeout/i.test(m))break;
+        if(/SALE_NOT_SYNCED/.test(m)){if(Date.now()-it.at>3*864e5)drop()}else drop()}}}
+  finally{S.loyBusy=0}}
+(function(){const c2=checkout;checkout=async function(){const had=S.loyCard;const r=await c2.apply(this,arguments);if(had&&!S.cart.length)loyFlush(true);return r}})();
+(function(){const c0=clearSale;clearSale=function(){c0();S.loyCard=null}})();
+(function(){const h0=holdSale;holdSale=function(){const had=S.loyCard,n=S.held.length;h0();if(had&&S.held.length>n)S.held[S.held.length-1].loyCard=had}})();
+(function(){const r0=resume;resume=function(i){const h=S.held[i],c=h&&h.loyCard;r0(i);if(c&&S.cart.length){S.loyCard=c;paintRail()}}})();
+(function(){const r0=receipt;receipt=function(s,id,hist){
+  r0(s,id,hist);const L=S.loyLast;
+  if(!hist&&L&&L.sale===s.id){const rc=document.querySelector('#modal .rc');
+    if(rc){const a=[...rc.children].find(k=>/Number of items sold/.test(k.textContent));
+      if(a)a.insertAdjacentHTML('afterend','<div style="margin-top:6px;font-weight:700">Loyalty: '+esc(L.name)+' (Card '+esc(L.no)+')</div><div id="loyr" style="font-size:12.5px">Points earned: '+L.pts+'</div>')}}}})();
+setInterval(()=>{if(isCashierOnly()&&S.uid&&navigator.onLine&&LS.get('pos_loy',[]).length)loyFlush()},20000);
+window.addEventListener('online',()=>{if(isCashierOnly())loyFlush()});
+
+/* ===== admin: Loyalty tab ===== */
+async function loyLoad(){
+  S.loyLd=1;
+  try{const {data,error}=await sb.from('loyalty_cards').select('*').order('points',{ascending:false}).range(0,1999);if(error)throw error;S.loy=data;S.loyErr=''}
+  catch(e){S.loyErr=String(e.message||e)}
+  S.loyLd=2;if(S.tab==='loy')render()}
+(function(){const a1=adminHTML;adminHTML=function(){return S.tab==='loy'?loyHTML():a1()}})();
+(function(){const g1=go;go=function(t){if(t==='loy'){S.loyLd=0;S.q='';S.loyF.pg=1}return g1(t)}})();
+function loyList(){
+  const q=S.q.toLowerCase(),F=S.loyF,s={points:(a,b)=>b.points-a.points,newest:(a,b)=>String(b.created_at).localeCompare(String(a.created_at)),name:(a,b)=>a.name.localeCompare(b.name),recent:(a,b)=>String(b.last_purchase||'').localeCompare(String(a.last_purchase||''))}[F.sort];
+  return S.loy.filter(c=>!q||[c.name,c.card_no,c.phone].join(' ').toLowerCase().includes(q)).sort(s)}
+function loyRows(){
+  const F=S.loyF,L=loyList(),pages=Math.max(1,Math.ceil(L.length/F.n));if(F.pg>pages)F.pg=pages;
+  return L.slice((F.pg-1)*F.n,F.pg*F.n).map(c=>'<tr><td><div class="pn"><span class="avl">'+esc(c.name.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase())+'</span><div><b>'+esc(c.name)+'</b>'+(c.phone?'<div class="sm">'+esc(c.phone)+'</div>':'')+'</div></div></td>'+
+    '<td><span class="bc" style="font-size:12px">'+esc(c.card_no)+'</span></td><td class="r"><span class="ptb">'+c.points+'</span></td><td class="r">'+peso(+c.total_spent||0)+'</td><td>'+(c.last_purchase?pmDate(String(c.last_purchase).slice(0,10)):'<span class="sm">—</span>')+'</td><td class="sm">'+pmDate(String(c.created_at).slice(0,10))+'</td>'+
+    '<td><div class="ia"><button title="History" onclick="loyHist(\''+c.id+'\')">'+ivi('eye')+'</button><button title="Add or remove points" onclick="loyAdj(\''+c.id+'\')" style="font-weight:800">±</button><button title="Edit" onclick="loyForm(\''+c.id+'\')">'+ivi('edit')+'</button><button title="Delete" onclick="loyDel(\''+c.id+'\')">'+ivi('trash')+'</button></div></td></tr>').join('')||'<tr><td colspan="7" class="sm" style="padding:22px;text-align:center">No cardholders yet.</td></tr>'}
+function loyPager(){
+  const F=S.loyF,tot=loyList().length,pages=Math.max(1,Math.ceil(tot/F.n));if(F.pg>pages)F.pg=pages;
+  const a=tot?(F.pg-1)*F.n+1:0,b=Math.min(tot,F.pg*F.n);
+  return '<span>Showing '+a+'–'+b+' of '+tot+' customers</span><div><button onclick="loyPage(-1)" '+(F.pg<=1?'disabled':'')+'>‹ Prev</button><span style="padding:6px 4px">Page '+F.pg+' / '+pages+'</span><button onclick="loyPage(1)" '+(F.pg>=pages?'disabled':'')+'>Next ›</button></div>'}
+function loyPaintT(){const t=$('lyt');if(t)t.innerHTML=loyRows();const g=$('lyg');if(g)g.innerHTML=loyPager()}
+function loyPage(d){S.loyF.pg+=d;loyPaintT()}
+function loySearch(x){S.q=x;S.loyF.pg=1;loyPaintT()}
+function loySet(k,x){S.loyF[k]=k==='n'?+x:x;S.loyF.pg=1;render()}
+function loyHTML(){
+  if(!S.loyLd)loyLoad();
+  if(S.loyErr)return '<div class="card" style="border:2px solid var(--red)"><h3 style="margin-top:0;color:var(--red)">Loyalty needs a database update</h3><p class="sm">Run <b>loyalty.sql</b> once in Supabase › SQL Editor, then reload this page.</p><p class="sm">'+esc(S.loyErr)+'</p></div>';
+  const F=S.loyF,P=S.loy,m0=new Date();m0.setDate(1);m0.setHours(0,0,0,0);
+  const pts=P.reduce((a,c)=>a+c.points,0),act=P.filter(c=>c.last_purchase&&new Date(c.last_purchase)>=m0).length,spent=P.reduce((a,c)=>a+(+c.total_spent||0),0);
+  const card=(c,k,n,l)=>'<div class="ivc '+c+'"><i>'+(IC[k]?ico(k,18):ivi(k,18))+'</i><b>'+n+'</b><span>'+l+'</span></div>';
+  return '<div class="ivs">'+card('y','loy',P.length.toLocaleString(),'Cardholders')+card('g','trend',pts.toLocaleString(),'Points outstanding')+card('o','dl',act,'Bought this month')+card('r','box',peso(spent),'Total spent by cardholders')+'</div>'+
+  '<div class="ivf"><select onchange="loySet(\'sort\',this.value)">'+[['points','Most points'],['recent','Recent purchase'],['newest','Newest cards'],['name','Name A–Z']].map(o=>'<option value="'+o[0]+'"'+(F.sort===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>'+
+  '<span class="sp"></span><label class="shw">Show <select onchange="loySet(\'n\',this.value)">'+[10,25,50,100].map(n=>'<option'+(F.n===n?' selected':'')+'>'+n+'</option>').join('')+'</select></label>'+
+  '<input class="q" placeholder="Search name, card no. or phone…" value="'+esc(S.q)+'" oninput="loySearch(this.value)"><button class="p" onclick="loyForm()">+ Add Card</button></div>'+
+  '<div class="ivlg"><b style="color:var(--tx)">How points work:</b><span>Customers earn 1 point for every ₱100 of the sale total (after discounts). A voided sale takes its points back.</span></div>'+
+  '<div class="ivt"><div class="tbl"><table style="min-width:820px"><thead><tr><th>Customer</th><th>Card no.</th><th class="r">Points</th><th class="r">Total spent</th><th>Last purchase</th><th>Joined</th><th>Actions</th></tr></thead><tbody id="lyt">'+(S.loyLd!==2?'<tr><td colspan="7" class="sm" style="padding:22px;text-align:center">Loading…</td></tr>':loyRows())+'</tbody></table></div><div class="ipg" id="lyg">'+loyPager()+'</div></div>'}
+function loyForm(id){
+  const c=id?S.loy.find(x=>x.id===id):null;S.loyEdit=id||'';
+  modal('<h3 style="margin-top:0;color:var(--red)">'+(id?'Edit':'Add')+' loyalty card</h3><label>Card number</label><input id="lf_no" value="'+esc(c?c.card_no:'')+'" autocomplete="off"><label>Customer name</label><input id="lf_name" value="'+esc(c?c.name:'')+'" autocomplete="off"><label>Phone (optional)</label><input id="lf_phone" value="'+esc(c?c.phone:'')+'" inputmode="tel"><label>Note (optional)</label><input id="lf_note" value="'+esc(c?c.note:'')+'">'+
+  '<div style="display:flex;gap:8px;margin-top:14px"><button onclick="closeModal()">Cancel</button><button class="p" style="flex:1" id="lf_btn" onclick="loySave()">Save</button></div><div class="err" id="lf_err"></div>')}
+async function loySave(){
+  const no=v('lf_no').trim(),nm=v('lf_name').trim(),ph=v('lf_phone').trim(),nt=v('lf_note').trim(),e=$('lf_err'),b=$('lf_btn');
+  if(!no||!nm){e.textContent='Card number and name are required.';return}
+  b.disabled=true;
+  try{
+    if(S.loyEdit){
+      if(S.loy.some(x=>x.id!==S.loyEdit&&x.card_no.toLowerCase()===no.toLowerCase())){e.textContent='This card number is already used.';b.disabled=false;return}
+      const r=await sb.from('loyalty_cards').update({card_no:no,name:nm,phone:ph,note:nt}).eq('id',S.loyEdit);if(r.error)throw r.error}
+    else{const c=await rpcL('loyalty_register',{p_card:no,p_name:nm,p_phone:ph});if(nt)await sb.from('loyalty_cards').update({note:nt}).eq('id',c.id)}
+    closeModal();await loyLoad()}
+  catch(x){e.textContent=x.message||String(x);b.disabled=false}}
+async function loyDel(id){
+  const c=S.loy.find(x=>x.id===id);if(!c)return;
+  if(!confirm('Delete the card of '+c.name+'? Their points and history will be removed. This cannot be undone.'))return;
+  const r=await sb.from('loyalty_cards').delete().eq('id',id);if(r.error)return alert(r.error.message);await loyLoad()}
+function loyAdj(id){
+  const c=S.loy.find(x=>x.id===id);if(!c)return;S.loyEdit=id;
+  modal('<h3 style="margin-top:0;color:var(--red)">Add or remove points</h3><div class="sm" style="margin-bottom:8px"><b>'+esc(c.name)+'</b> · Card '+esc(c.card_no)+' · now <b>'+c.points+'</b> points</div><label>Points (use a minus sign to remove, e.g. -10)</label><input id="la_pts" type="number" step="1" inputmode="numeric"><label>Reason</label><input id="la_note" placeholder="e.g. redeemed for a discount">'+
+  '<div style="display:flex;gap:8px;margin-top:14px"><button onclick="closeModal()">Cancel</button><button class="p" style="flex:1" id="la_btn" onclick="loyAdjSave()">Save</button></div><div class="err" id="la_err"></div>')}
+async function loyAdjSave(){
+  const p=parseInt(v('la_pts')),e=$('la_err'),b=$('la_btn');
+  if(!p){e.textContent='Enter the number of points.';return}
+  b.disabled=true;
+  try{await rpcL('loyalty_adjust',{p_card:S.loyEdit,p_points:p,p_note:v('la_note').trim()});closeModal();await loyLoad()}
+  catch(x){e.textContent=x.message;b.disabled=false}}
+async function loyHist(id){
+  const c=S.loy.find(x=>x.id===id);if(!c)return;
+  const {data,error}=await sb.from('loyalty_tx').select('*').eq('card_id',id).order('created_at',{ascending:false}).limit(100);
+  if(error)return alert(error.message);
+  modal('<h3 style="margin-top:0;color:var(--red)">'+esc(c.name)+'</h3><div class="sm" style="margin-bottom:8px">Card '+esc(c.card_no)+' · <b>'+c.points+'</b> points</div>'+
+  (data.length?'<div class="tbl"><table><tr><th>Date</th><th>What</th><th class="r">Points</th><th class="r">Sale</th></tr>'+data.map(t=>'<tr><td class="sm">'+fT(t.created_at)+'</td><td>'+({earn:'Purchase',void:'Sale voided',adjust:'Adjustment'}[t.kind]||esc(t.kind))+(t.note?'<div class="sm">'+esc(t.note)+'</div>':'')+'</td><td class="r '+(t.points<0?'neg-tx':'pos-tx')+'">'+(t.points>0?'+':'')+t.points+'</td><td class="r">'+(t.amount?peso(Math.abs(+t.amount)):'—')+'</td></tr>').join('')+'</table></div>':'<div class="sm">No activity yet.</div>')+
+  '<div style="margin-top:14px"><button onclick="closeModal()">Close</button></div>')}
 </script>
 </body></html>
