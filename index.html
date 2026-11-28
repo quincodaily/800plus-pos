@@ -1548,4 +1548,133 @@ function approvalsHTML(){
 (function(){const r=repHTML;repHTML=function(){return r()+approvalsHTML()}})();
 (function(){const g1=go;go=function(t){if(t==='rep')S.apLd=0;return g1(t)}})();
 </script>
+<style id="v17css">
+.role-manager .pm-act,.role-warehouse .pm-act,.role-manager .pm-add,.role-warehouse .pm-add{display:none!important}
+#pm_res button{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;margin-top:4px}
+.sb.sch{background:#2563eb1f;color:#2563eb}
+</style>
+<script id="v17js">
+/* ===== v17: Promo tab (special price with start and end dates; cashiers are charged the promo price automatically) ===== */
+S.promos=[];S.pmLd=0;S.pmErr='';S.pmF={st:'all',cat:'',n:10,pg:1};S.pmSel='';S.pmEdit='';
+IC.promo='<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>';
+NAV[1][1].push(['promo','Promo','promo']);
+TITLES.promo=['Promo','Special prices with start and end dates'];
+ROLE_TABS.warehouse.push('promo');ROLE_TABS.manager.push('promo');
+const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const pmStatus=p=>{const t=todayStr();return p.start_date>t?'sch':p.end_date<t?'exp':'act'};
+const pmProd=p=>S.products.find(x=>sameId(x.id,p.product_id));
+const pmDate=d=>d?new Date(d+'T00:00:00').toLocaleDateString('en-PH',{year:'numeric',month:'short',day:'numeric'}):'—';
+const isCashRole=()=>{const u=user();return !!u&&(u.role==='cashier'||u.role==='salesrep')};
+
+/* ----- load + charge the promo price at the cashier ----- */
+async function loadPromos(quiet){
+  S.pmLd=1;
+  try{
+    const {data,error}=await sb.from('promos').select('*').order('start_date',{ascending:false}).range(0,999);
+    if(error)throw error;
+    S.promos=data;S.pmErr='';LS.set('pos_promos',data)
+  }catch(e){
+    const c=LS.get('pos_promos',null);
+    if(c&&!navigator.onLine){S.promos=c;S.pmErr=''}else S.pmErr=String(e.message||e)}
+  S.pmLd=2;applyPromos();if(!quiet)render()}
+function applyPromos(){
+  if(!isCashRole())return;
+  const act={};S.promos.forEach(p=>{if(pmStatus(p)==='act')act[String(p.product_id)]=+p.promo_price});
+  S.products.forEach(p=>{
+    const base=p.regPrice!==undefined?p.regPrice:p.price,k=String(p.id);
+    if(act[k]!==undefined&&act[k]>=0){p.regPrice=base;p.price=act[k];p.promo=true}
+    else if(p.regPrice!==undefined){p.price=p.regPrice;delete p.regPrice;delete p.promo}})}
+(function(){const l0=load;load=async function(n){const r=await l0(n);if(n==='products')applyPromos();return r}})();
+(function(){const r0=render;render=function(){r0();try{
+  if(!S.me||!S.uid){S.pmLd=0;S.promos=[];return}
+  if(!S.pmLd)loadPromos()}catch(e){console.error(e)}}})();
+setInterval(()=>{if(isCashRole()&&S.me&&navigator.onLine&&!S.cart.length)loadPromos(true)},120000);
+(function(){const a1=adminHTML;adminHTML=function(){return S.tab==='promo'?promoHTML():a1()}})();
+(function(){const g1=go;go=function(t){if(t==='promo'){S.pmLd=0;S.q='';S.pmF.pg=1}return g1(t)}})();
+
+/* ----- the Promo page (same look as Inventory) ----- */
+function pmList(){
+  const F=S.pmF,q=S.q.toLowerCase(),ord={act:0,sch:1,exp:2};
+  return S.promos.filter(p=>{
+    const pr=pmProd(p),st=pmStatus(p);
+    if(F.st!=='all'&&st!==F.st)return false;
+    if(F.cat&&(!pr||pr.category!==F.cat))return false;
+    if(q&&![p.product_name,pr&&pr.name,pr&&pr.itemNo,pr&&pr.barcode,p.note].join(' ').toLowerCase().includes(q))return false;
+    return true}).sort((a,b)=>{const x=pmStatus(a),y=pmStatus(b);return ord[x]-ord[y]||(x==='exp'?b.end_date.localeCompare(a.end_date):a.end_date.localeCompare(b.end_date))})}
+function pmRows(){
+  const F=S.pmF,L=pmList(),pages=Math.max(1,Math.ceil(L.length/F.n));if(F.pg>pages)F.pg=pages;
+  return L.slice((F.pg-1)*F.n,F.pg*F.n).map(p=>{
+    const pr=pmProd(p),st=pmStatus(p),reg=pr?+pr.price:0,off=reg>0?(reg-p.promo_price)/reg*100:0,
+      left=st==='act'?Math.max(0,Math.round((new Date(p.end_date+'T00:00:00')-new Date(todayStr()+'T00:00:00'))/864e5)):0,
+      lab={act:['Active','in'],sch:['Scheduled','sch'],exp:['Expired','can']}[st];
+    return '<tr><td><div class="pn"><span class="pi">'+ivi('cap',18)+'</span><div><b>'+esc(pr?pr.name:p.product_name)+'</b>'+(p.note?'<div class="sm">'+esc(p.note)+'</div>':'')+((pr&&(pr.itemNo||pr.barcode))?'<span class="bc">'+esc(pr.itemNo||pr.barcode)+'</span>':'')+'</div></div></td>'+
+    '<td>'+esc(pr?pr.category:'')+'</td><td class="r">'+(pr?peso(reg):'<span class="sm">—</span>')+'</td><td class="r"><b style="color:var(--red)">'+peso(+p.promo_price)+'</b></td><td class="r">'+(pr?'<span class="mp'+(off<0?' lo':'')+'">'+(off>=0?'−':'+')+Math.abs(off).toFixed(1)+'%</span>':'')+'</td>'+
+    '<td>'+pmDate(p.start_date)+'</td><td>'+pmDate(p.end_date)+(st==='act'?'<div class="sm">'+(left===0?'ends today':left+' day'+(left===1?'':'s')+' left')+'</div>':'')+'</td>'+
+    '<td><span class="sb '+lab[1]+'">'+lab[0]+'</span></td><td class="r">'+(pr?pr.stock+' pcs':'<span class="sm">—</span>')+'</td>'+
+    '<td class="pm-act"><div class="ia"><button title="Edit" onclick="pmForm(\''+p.id+'\')">'+ivi('edit')+'</button><button title="Delete" onclick="pmDel(\''+p.id+'\')">'+ivi('trash')+'</button></div></td></tr>'}).join('')||'<tr><td colspan="10" class="sm" style="padding:22px;text-align:center">No promos found.</td></tr>'}
+function pmPager(){
+  const F=S.pmF,tot=pmList().length,pages=Math.max(1,Math.ceil(tot/F.n));if(F.pg>pages)F.pg=pages;
+  const a=tot?(F.pg-1)*F.n+1:0,b=Math.min(tot,F.pg*F.n);
+  return '<span>Showing '+a+'–'+b+' of '+tot+' promos</span><div><button onclick="pmPage(-1)" '+(F.pg<=1?'disabled':'')+'>‹ Prev</button><span style="padding:6px 4px">Page '+F.pg+' / '+pages+'</span><button onclick="pmPage(1)" '+(F.pg>=pages?'disabled':'')+'>Next ›</button></div>'}
+function pmPaint(){const t=$('pmt');if(t)t.innerHTML=pmRows();const g=$('pmg');if(g)g.innerHTML=pmPager()}
+function pmPage(d){S.pmF.pg+=d;pmPaint()}
+function pmSearch(x){S.q=x;S.pmF.pg=1;pmPaint()}
+function pmSet(k,x){S.pmF[k]=k==='n'?+x:x;S.pmF.pg=1;render()}
+function promoHTML(){
+  if(!S.pmLd)loadPromos();
+  if(S.pmErr)return '<div class="card" style="border:2px solid var(--red)"><h3 style="margin-top:0;color:var(--red)">Promos need a database update</h3><p class="sm">Run <b>promos.sql</b> once in Supabase › SQL Editor, then reload this page.</p><p class="sm">'+esc(S.pmErr)+'</p></div>';
+  const F=S.pmF,all=S.promos,act=all.filter(p=>pmStatus(p)==='act'),sch=all.filter(p=>pmStatus(p)==='sch'),exp=all.filter(p=>pmStatus(p)==='exp');
+  const offs=act.map(p=>{const pr=pmProd(p);return pr&&pr.price>0?(pr.price-p.promo_price)/pr.price*100:null}).filter(x=>x!==null),avg=offs.length?offs.reduce((a,b)=>a+b,0)/offs.length:0;
+  const cats=[...new Set(all.map(p=>{const pr=pmProd(p);return pr&&pr.category}).filter(Boolean))].sort();
+  const card=(c,k,n,l)=>'<div class="ivc '+c+'"><i>'+(IC[k]?ico(k,18):ivi(k,18))+'</i><b>'+n+'</b><span>'+l+'</span></div>';
+  const pill=(k,l,col)=>'<button class="ivp'+(F.st===k?' on':'')+'" onclick="pmSet(\'st\',\''+k+'\')">'+(col?'<u style="background:'+col+'"></u>':'')+l+'</button>';
+  return '<div class="ivs">'+card('g','promo',act.length,'Active promos')+card('y','list',sch.length,'Scheduled')+card('r','out',exp.length,'Expired')+card('o','trend',avg.toFixed(1)+'%','Avg. discount (active)')+'</div>'+
+  '<div class="ivf">'+pill('all','All')+pill('act','Active','#2e7d32')+pill('sch','Scheduled','#2563eb')+pill('exp','Expired','#8a8a8a')+
+  '<select onchange="pmSet(\'cat\',this.value)"><option value="">All Categories</option>'+cats.map(c=>'<option'+(F.cat===c?' selected':'')+' value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select>'+
+  '<span class="sp"></span><label class="shw">Show <select onchange="pmSet(\'n\',this.value)">'+[10,25,50,100].map(n=>'<option'+(F.n===n?' selected':'')+'>'+n+'</option>').join('')+'</select></label>'+
+  '<input class="q" placeholder="Search promo, product, item no…" value="'+esc(S.q)+'" oninput="pmSearch(this.value)"><button class="p pm-add" onclick="pmForm()">+ Add Promo</button></div>'+
+  '<div class="ivlg"><b style="color:var(--tx)">Promo price:</b><span>Cashiers are charged the promo price automatically while a promo is Active.</span><em>Starts and ends at midnight of the dates shown</em></div>'+
+  '<div class="ivt"><div class="tbl"><table style="min-width:980px"><thead><tr><th>Product</th><th>Category</th><th class="r">Regular price</th><th class="r">Promo price</th><th class="r">Discount</th><th>Starts</th><th>Ends</th><th>Status</th><th class="r">Stock</th><th class="pm-act">Actions</th></tr></thead><tbody id="pmt">'+pmRows()+'</tbody></table></div><div class="ipg" id="pmg">'+pmPager()+'</div></div>'}
+
+/* ----- add / edit ----- */
+function pmSelText(pr){return 'Selected: <b>'+esc(pr.name)+'</b> · regular price '+peso(pr.price)+(pr.cost>0?' · cost '+peso(pr.cost):'')}
+function pmForm(id){
+  const p=id?S.promos.find(x=>sameId(x.id,id)):null,pr=p?pmProd(p):null;
+  S.pmSel=p?String(p.product_id):'';S.pmEdit=id||'';
+  modal('<h3 style="margin-top:0;color:var(--red)">'+(id?'Edit':'Add')+' promo</h3><label>Product</label>'+
+  (id?'<div style="font-weight:700">'+esc(pr?pr.name:p.product_name)+'</div>':'<input id="pm_q" autocomplete="off" placeholder="Search name, item no. or barcode…" oninput="pmFind()"><div id="pm_res"></div>')+
+  '<div id="pm_sel" class="sm" style="margin-top:6px">'+(pr?pmSelText(pr):'No product selected yet')+'</div>'+
+  '<div class="row2"><div><label>Promo price (₱)</label><input id="pm_price" type="number" min="0" step="0.01" inputmode="decimal" value="'+(p?esc(p.promo_price):'')+'" oninput="pmHint()"></div><div><label>Label (optional)</label><input id="pm_note" value="'+esc(p?p.note:'')+'" placeholder="e.g. Christmas sale"></div></div>'+
+  '<div class="row2"><div><label>Starts</label><input id="pm_s" type="date" value="'+(p?esc(p.start_date):todayStr())+'"></div><div><label>Ends</label><input id="pm_e" type="date" value="'+(p?esc(p.end_date):'')+'"></div></div><div class="hint" id="pm_h"></div>'+
+  '<div style="display:flex;gap:8px;margin-top:14px"><button onclick="closeModal()">Cancel</button><button class="p" style="flex:1" id="pm_btn" onclick="pmSave()">Save promo</button></div><div class="err" id="pm_err"></div>');
+  pmHint()}
+function pmFind(){
+  const q=v('pm_q').trim().toLowerCase(),el=$('pm_res');if(!q){el.innerHTML='';return}
+  const l=S.products.filter(p=>[p.name,p.generic,p.itemNo,p.barcode].join(' ').toLowerCase().includes(q)).slice(0,8);
+  el.innerHTML=l.length?l.map(p=>'<button onclick="pmPick(\''+p.id+'\')"><span>'+esc(p.name)+'</span><span class="sm">'+peso(p.price)+' · stock '+p.stock+'</span></button>').join(''):'<div class="sm" style="margin-top:6px">No match.</div>'}
+function pmPick(id){const pr=prod(id);if(!pr)return;S.pmSel=String(id);$('pm_sel').innerHTML=pmSelText(pr);$('pm_res').innerHTML='';$('pm_q').value=pr.name;pmHint()}
+function pmHint(){
+  const h=$('pm_h');if(!h)return;const pr=S.products.find(x=>sameId(x.id,S.pmSel)),pp=parseFloat(v('pm_price'));
+  if(!pr||!(pp>=0)){h.innerHTML='';return}
+  const off=pr.price>0?(pr.price-pp)/pr.price*100:0;
+  h.innerHTML=(pp>=pr.price?'<span class="neg">Not lower than the regular price.</span> ':'')+'Discount: <b>'+off.toFixed(1)+'%</b>'+(pr.cost>0?' · profit per piece <b>'+peso(pp-pr.cost)+'</b>'+(pp<pr.cost?' <span class="neg">(below cost!)</span>':''):'')}
+async function pmSave(){
+  const e=$('pm_err'),pr=S.products.find(x=>sameId(x.id,S.pmSel)),price=parseFloat(v('pm_price')),s=v('pm_s'),en=v('pm_e'),note=v('pm_note').trim();
+  if(!pr){e.textContent='Choose a product.';return}
+  if(!(price>=0)){e.textContent='Enter the promo price.';return}
+  if(!s||!en){e.textContent='Choose the start and end dates.';return}
+  if(en<s){e.textContent='The end date is before the start date.';return}
+  if(S.promos.some(p=>sameId(p.product_id,pr.id)&&!sameId(p.id,S.pmEdit)&&!(p.end_date<s||p.start_date>en))){e.textContent='This product already has a promo in those dates.';return}
+  if(price>=pr.price&&!confirm('The promo price is not lower than the regular price. Save anyway?'))return;
+  if(pr.cost>0&&price<pr.cost&&!confirm('The promo price is below the cost. Save anyway?'))return;
+  const b=$('pm_btn');b.disabled=true;
+  const row={product_id:String(pr.id),product_name:pr.name,promo_price:price,start_date:s,end_date:en,note,created_by:S.me};
+  const r=S.pmEdit?await sb.from('promos').update(row).eq('id',S.pmEdit):await sb.from('promos').insert(row);
+  if(r.error){e.textContent=/relation|does not exist|schema cache/i.test(r.error.message)?'The database needs promos.sql first (see README).':r.error.message;b.disabled=false;return}
+  closeModal();await loadPromos()}
+async function pmDel(id){
+  if(!confirm('Delete this promo? The product goes back to its regular price.'))return;
+  const r=await sb.from('promos').delete().eq('id',id);if(r.error)return alert(r.error.message);
+  await loadPromos()}
+</script>
 </body></html>
