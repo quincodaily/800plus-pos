@@ -280,10 +280,10 @@ async function doStockIn(){const p=prod(v('s1')),q=parseInt(v('s2'));if(!p||!(q>
 function supHTML(){return '<div class="card"><button class="p" onclick="supForm()">+ Add supplier</button><div class="tbl" style="margin-top:10px"><table><tr><th>Supplier</th><th>Contact</th><th>Phone</th><th>Email</th><th></th></tr>'+S.suppliers.map(s=>'<tr><td>'+esc(s.name)+'</td><td>'+esc(s.contact)+'</td><td>'+esc(s.phone)+'</td><td>'+esc(s.email)+'</td><td><button class="x" onclick="del(\'suppliers\',\''+s.id+'\')">✕</button></td></tr>').join('')+'</table></div></div>'}
 function supForm(){modal('<h3 style="margin-top:0;color:var(--red)">Add supplier</h3><label>Company</label><input id="g1"><label>Contact person</label><input id="g2"><label>Phone</label><input id="g3"><label>Email</label><input id="g4"><div style="display:flex;gap:8px;margin-top:14px"><button onclick="closeModal()">Cancel</button><button class="p" style="flex:1" onclick="saveSup()">Save</button></div>')}
 async function saveSup(){if(!v('g1').trim())return;await db.collection('suppliers').add({name:v('g1').trim(),contact:v('g2'),phone:v('g3'),email:v('g4')});closeModal()}
-function repHTML(){const t0=new Date().setHours(0,0,0,0),from=rangeFrom(S.range),l=S.sales.filter(s=>s.ts>=from).sort((a,b)=>b.ts-a.ts);
+function repHTML(){const t0=new Date().setHours(0,0,0,0),from=rangeFrom(S.range),l=S.sales.filter(s=>s.ts>=from&&(!rangeTo()||s.ts<rangeTo())).sort((a,b)=>b.ts-a.ts);
   const by={},top={};l.forEach(s=>{by[s.cashier]=(by[s.cashier]||0)+s.total;s.items.forEach(i=>top[i.name]=(top[i.name]||0)+i.qty)});
   const tp=Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,5);
-  return '<div class="card"><select style="width:auto" onchange="S.range=this.value;render()"><option value="today">Today</option><option value="week"'+(S.range==='week'?' selected':'')+'>Last 7 days</option><option value="month"'+(S.range==='month'?' selected':'')+'>This month</option><option value="all"'+(S.range==='all'?' selected':'')+'>All time</option></select> <button onclick="exportSold()">\u2b07 Export quantity sold</button><div class="stats" style="margin-top:12px"><div class="card stat"><span class="sm">Revenue</span><b>'+peso(l.reduce((a,s)=>a+s.total,0))+'</b></div><div class="card stat"><span class="sm">Profit</span><b>'+peso(l.reduce((a,x)=>a+x.total-(x.cost||0),0))+'</b></div><div class="card stat"><span class="sm">Transactions</span><b>'+l.length+'</b></div><div class="card stat"><span class="sm">Discounts given</span><b>'+peso(l.reduce((a,s)=>a+s.discount,0))+'</b></div></div><div class="pos" style="grid-template-columns:1fr 1fr"><div><b>By cashier</b><table>'+Object.entries(by).map(e=>'<tr><td>'+esc(e[0])+'</td><td>'+peso(e[1])+'</td></tr>').join('')+'</table></div><div><b>Top sellers</b><table>'+tp.map(e=>'<tr><td>'+esc(e[0])+'</td><td>'+e[1]+' sold</td></tr>').join('')+'</table></div></div><b>Sales log</b><div class="tbl"><table><tr><th>Time</th><th>Cashier</th><th>Items</th><th>Total</th></tr>'+l.slice(0,100).map(s=>'<tr><td>'+new Date(s.ts).toLocaleString()+'</td><td>'+esc(s.cashier)+'</td><td>'+s.items.map(i=>i.qty+'× '+esc(i.name)).join(', ')+(s.discount?' <span class="tag">'+esc(s.discType)+'</span>':'')+(s.oversold?' <span class="tag r">OVERSOLD</span>':'')+(s.offline?' <span class="tag w">offline</span>':'')+'</td><td>'+peso(s.total)+'</td></tr>').join('')+'</table></div></div>'}
+  return '<div class="card">'+calBtn()+' <button onclick="exportSold()">\u2b07 Export quantity sold</button><div class="stats" style="margin-top:12px"><div class="card stat"><span class="sm">Revenue</span><b>'+peso(l.reduce((a,s)=>a+s.total,0))+'</b></div><div class="card stat"><span class="sm">Profit</span><b>'+peso(l.reduce((a,x)=>a+x.total-(x.cost||0),0))+'</b></div><div class="card stat"><span class="sm">Transactions</span><b>'+l.length+'</b></div><div class="card stat"><span class="sm">Discounts given</span><b>'+peso(l.reduce((a,s)=>a+s.discount,0))+'</b></div></div><div class="pos" style="grid-template-columns:1fr 1fr"><div><b>By cashier</b><table>'+Object.entries(by).map(e=>'<tr><td>'+esc(e[0])+'</td><td>'+peso(e[1])+'</td></tr>').join('')+'</table></div><div><b>Top sellers</b><table>'+tp.map(e=>'<tr><td>'+esc(e[0])+'</td><td>'+e[1]+' sold</td></tr>').join('')+'</table></div></div><b>Sales log</b><div class="tbl"><table><tr><th>Time</th><th>Cashier</th><th>Items</th><th>Total</th></tr>'+l.slice(0,100).map(s=>'<tr><td>'+new Date(s.ts).toLocaleString()+'</td><td>'+esc(s.cashier)+'</td><td>'+s.items.map(i=>i.qty+'× '+esc(i.name)).join(', ')+(s.discount?' <span class="tag">'+esc(s.discType)+'</span>':'')+(s.oversold?' <span class="tag r">OVERSOLD</span>':'')+(s.offline?' <span class="tag w">offline</span>':'')+'</td><td>'+peso(s.total)+'</td></tr>').join('')+'</table></div></div>'}
 function usrHTML(){return '<div class="card"><button class="p" onclick="usrForm()">+ Add account</button><div class="tbl" style="margin-top:10px"><table><tr><th>Name</th><th>Username</th><th>Role</th><th></th></tr>'+S.users.map(u=>'<tr><td>'+esc(u.name)+'</td><td>'+esc(u.username)+'</td><td>'+esc(u.role)+'</td><td style="white-space:nowrap"><button onclick="usrForm(\''+u.id+'\')">Edit</button> '+(u.username!==S.me?'<button class="x" onclick="del(\'users\',\''+u.id+'\')">✕</button>':'')+'</td></tr>').join('')+'</table></div></div>'}
 function usrForm(id){const u=id?S.users.find(x=>x.id===id):{};modal('<h3 style="margin-top:0;color:var(--red)">'+(id?'Edit':'Add')+' account</h3><label>Full name</label><input id="u1" value="'+esc(u.name)+'"><label>Username</label><input id="u2" value="'+esc(u.username)+'" '+(id?'disabled':'')+'><label>Password</label><input id="u3" value="'+esc(u.password)+'"><label>Role</label><select id="u4"><option value="cashier"'+(u.role==='cashier'?' selected':'')+'>Cashier</option><option value="salesrep"'+(u.role==='salesrep'?' selected':'')+'>Sales rep</option><option value="warehouse"'+(u.role==='warehouse'?' selected':'')+'>Warehouse</option><option value="manager"'+(u.role==='manager'?' selected':'')+'>Manager</option><option value="admin"'+(u.role==='admin'?' selected':'')+'>Admin</option></select>'+mgrPinSection(id,u)+'<div style="display:flex;gap:8px;margin-top:14px"><button onclick="closeModal()">Cancel</button><button class="p" style="flex:1" onclick="saveUsr(\''+(id||'')+'\')">Save</button></div><div class="err" id="ue"></div>')}
 async function saveUsr(id){const un=v('u2').trim().toLowerCase();if(!un||!v('u3')){$('ue').textContent='Username and password are required.';return}
@@ -588,8 +588,8 @@ function dlCSV(name,head,rows){const blob=new Blob(['﻿'+[head.map(csvCell).joi
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 const RNG_LBL={today:'today',week:'last-7-days',month:'this-month',all:'all-time'};
 function rangeFrom(r){const t0=new Date().setHours(0,0,0,0),n=new Date();return r==='today'?t0:r==='week'?t0-6*864e5:r==='month'?new Date(n.getFullYear(),n.getMonth(),1).getTime():0}
-function soldMap(from){const m={};S.sales.forEach(s=>{if(s.ts<from)return;(s.items||[]).forEach(i=>{const k=i.id||i.name,r=m[k]||(m[k]={id:i.id,name:i.name,qty:0,amt:0,n:0});r.qty+=+i.qty||0;r.amt+=(+i.qty||0)*(+i.price||0);r.n++})});return m}
-function exportSold(){const rows=Object.values(soldMap(rangeFrom(S.range))).sort((a,b)=>b.qty-a.qty).map(r=>{const p=prod(r.id)||{};return [r.name,p.generic||'',p.category||'',p.barcode||'',r.qty,r.n,+r.amt.toFixed(2),p.stock==null?'':p.stock,p.cost||0,p.price==null?'':p.price]});
+function soldMap(from,to){const m={};S.sales.forEach(s=>{if(s.ts<from||(to&&s.ts>=to))return;(s.items||[]).forEach(i=>{const k=i.id||i.name,r=m[k]||(m[k]={id:i.id,name:i.name,qty:0,amt:0,n:0});r.qty+=+i.qty||0;r.amt+=(+i.qty||0)*(+i.price||0);r.n++})});return m}
+function exportSold(){const rows=Object.values(soldMap(rangeFrom(S.range),rangeTo())).sort((a,b)=>b.qty-a.qty).map(r=>{const p=prod(r.id)||{};return [r.name,p.generic||'',p.category||'',p.barcode||'',r.qty,r.n,+r.amt.toFixed(2),p.stock==null?'':p.stock,p.cost||0,p.price==null?'':p.price]});
   if(!rows.length){alert('No sales in this period.');return}
   dlCSV('800plus-quantity-sold-'+(RNG_LBL[S.range]||'all-time')+'-'+new Date().toISOString().slice(0,10)+'.csv',['Product','Generic name','Category','Barcode','Quantity sold','No. of sales','Sales amount (before discount)','Current stock','Unit cost','Sale price'],rows)}
 
@@ -1955,45 +1955,88 @@ function returnsHTML(){
 .hrs b{display:block;font-size:18px;font-variant-numeric:tabular-nums}.hrs span{font-size:12px;color:var(--mut)}
 .hrd{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.hrd input[type=date]{width:auto;padding:6px 8px;font-size:13px}
 </style>
+<style id="v21css">
+.calb{display:inline-flex;align-items:center;gap:8px;font-weight:600;border:2px solid var(--gold);border-radius:10px;padding:8px 14px;background:var(--card)}
+.calp{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.calp button{padding:5px 11px;font-size:12px;border-radius:8px}
+.calp button.on{background:var(--red);border-color:var(--red);color:#fff}
+.calm{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.calm b{font-size:15px}.calm button{width:34px;height:34px;padding:0;border-radius:9px}.calm button:disabled{opacity:.35}
+.calg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.calg i{font-style:normal;text-align:center;font-size:11px;color:var(--mut);padding:4px 0}
+.calg button{padding:10px 0;border:0;background:transparent;border-radius:8px;font-variant-numeric:tabular-nums}
+.calg button:hover:not(:disabled){background:#d4a01733;filter:none}
+.calg button.in{background:#d4a01733;border-radius:0}
+.calg button.se{background:var(--red);color:#fff;font-weight:700;border-radius:8px}
+.calg button.td{box-shadow:inset 0 0 0 1px var(--gold)}
+.calg button:disabled{opacity:.3;cursor:default}
+.cals{margin:10px 0 0;font-size:13px;font-weight:600;text-align:center}
+</style>
 <script id="v20js">
-/* ===== v20: Reports — sales and customer count per hour ===== */
-S.hr={from:'',to:'',m:'sales'};
-const hrLbl=i=>new Date(2000,0,1,i).toLocaleTimeString('en-US',{hour:'numeric'});
+/* ===== v20: Reports — calendar date-range picker + average sales / customers per hour ===== */
+S.rp={from:todayStr(),to:todayStr(),all:false};S.cal=null;
+const pYMD=s=>{const p=String(s).split('-').map(Number);return new Date(p[0],p[1]-1,p[2])};
+const fYMD=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const calFmt=s=>pYMD(s).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+function calLbl(){const R=S.rp;if(R.all)return 'All time';if(R.from===R.to)return R.from===todayStr()?'Today · '+calFmt(R.from):calFmt(R.from);return calFmt(R.from)+' – '+calFmt(R.to)}
+function calBtn(){return '<button class="calb" onclick="calOpen()">📅 '+esc(calLbl())+' ▾</button>'}
+(function(){const f0=rangeFrom;rangeFrom=function(r){if(r==='custom')return S.rp.all?0:pYMD(S.rp.from).getTime();return f0(r)}})();
+function rangeTo(){return S.range==='custom'&&!S.rp.all?pYMD(S.rp.to).getTime()+864e5:0}
+RNG_LBL.custom='custom';
+
+function calOpen(){
+  const R=S.rp,b=R.all?todayStr():R.to,d=pYMD(b);
+  S.cal={a:R.all?todayStr():R.from,b,all:R.all,y:d.getFullYear(),mo:d.getMonth(),step:0};calShow()}
+function calPre(k){
+  const C=S.cal,t=new Date(),y=new Date(t);y.setDate(t.getDate()-1);C.all=false;
+  if(k==='today'){C.a=C.b=fYMD(t)}
+  else if(k==='yest'){C.a=C.b=fYMD(y)}
+  else if(k==='week'){const w=new Date(t);w.setDate(t.getDate()-6);C.a=fYMD(w);C.b=fYMD(t)}
+  else if(k==='month'){C.a=fYMD(new Date(t.getFullYear(),t.getMonth(),1));C.b=fYMD(t)}
+  else if(k==='lastm'){C.a=fYMD(new Date(t.getFullYear(),t.getMonth()-1,1));C.b=fYMD(new Date(t.getFullYear(),t.getMonth(),0))}
+  else if(k==='all'){C.all=true;C.a=C.b=todayStr()}
+  const d=pYMD(C.b);C.y=d.getFullYear();C.mo=d.getMonth();C.step=0;calShow()}
+function calNav(d){const C=S.cal,x=new Date(C.y,C.mo+d,1);C.y=x.getFullYear();C.mo=x.getMonth();calShow()}
+function calDay(ds){
+  const C=S.cal;C.all=false;
+  if(!C.step){C.a=C.b=ds;C.step=1}
+  else{if(ds<C.a){C.b=C.a;C.a=ds}else C.b=ds;C.step=0}
+  calShow()}
+function calApply(){S.rp={from:S.cal.a,to:S.cal.b,all:S.cal.all};S.range='custom';closeModal();render()}
+function calShow(){
+  const C=S.cal,t=todayStr(),first=new Date(C.y,C.mo,1),lead=first.getDay(),nd=new Date(C.y,C.mo+1,0).getDate(),
+    cur=new Date().getFullYear()===C.y&&new Date().getMonth()===C.mo,
+    same=(k)=>{const x=new Date(),y=new Date(x);y.setDate(x.getDate()-1);const w=new Date(x);w.setDate(x.getDate()-6);
+      const r={today:[fYMD(x),fYMD(x)],yest:[fYMD(y),fYMD(y)],week:[fYMD(w),fYMD(x)],month:[fYMD(new Date(x.getFullYear(),x.getMonth(),1)),fYMD(x)],lastm:[fYMD(new Date(x.getFullYear(),x.getMonth()-1,1)),fYMD(new Date(x.getFullYear(),x.getMonth(),0))]}[k];
+      return !C.all&&r&&r[0]===C.a&&r[1]===C.b},
+    pre=[['today','Today'],['yest','Yesterday'],['week','Last 7 days'],['month','This month'],['lastm','Last month'],['all','All time']];
+  let cells='';['S','M','T','W','T','F','S'].forEach(x=>cells+='<i>'+x+'</i>');
+  for(let i=0;i<lead;i++)cells+='<span></span>';
+  for(let d=1;d<=nd;d++){
+    const ds=C.y+'-'+String(C.mo+1).padStart(2,'0')+'-'+String(d).padStart(2,'0'),inr=!C.all&&ds>=C.a&&ds<=C.b,se=!C.all&&(ds===C.a||ds===C.b);
+    cells+='<button class="'+(se?'se':inr?'in':'')+(ds===t?' td':'')+'" '+(ds>t?'disabled':'')+' onclick="calDay(\''+ds+'\')">'+d+'</button>'}
+  const n=C.all?0:Math.round((pYMD(C.b)-pYMD(C.a))/864e5)+1;
+  modal('<h3 style="margin-top:0;color:var(--red)">📅 Choose dates</h3>'+
+    '<div class="calp">'+pre.map(p=>'<button class="'+((p[0]==='all'?C.all:same(p[0]))?'on':'')+'" onclick="calPre(\''+p[0]+'\')">'+p[1]+'</button>').join('')+'</div>'+
+    '<div class="calm"><button onclick="calNav(-1)">‹</button><b>'+first.toLocaleDateString('en-US',{month:'long',year:'numeric'})+'</b><button onclick="calNav(1)" '+(cur?'disabled':'')+'>›</button></div>'+
+    '<div class="calg">'+cells+'</div>'+
+    '<div class="cals">'+(C.all?'All time':C.a===C.b?calFmt(C.a)+(C.step?' · now tap the last day (or Apply for one day)':''):calFmt(C.a)+' – '+calFmt(C.b)+' · '+n+' days')+'</div>'+
+    '<div style="display:flex;gap:8px;margin-top:14px"><button onclick="closeModal()">Cancel</button><button class="p" style="flex:1" onclick="calApply()">Apply</button></div>')}
+
+/* ---------- average sales / customers per hour ---------- */
 function hrData(){
-  const F=S.hr,f=F.from||todayStr(),t=(F.to&&F.to>=f)?F.to:f,
-    a=new Date(f+'T00:00:00').getTime(),b=new Date(t+'T00:00:00').getTime()+864e5,
-    h=Array.from({length:24},()=>({rev:0,n:0,items:0}));
+  const R=S.rp,a=R.all?0:pYMD(R.from).getTime(),b=R.all?Infinity:pYMD(R.to).getTime()+864e5,set=new Set();
+  let rev=0,n=0,items=0,lo=24,hi=-1;
   S.sales.forEach(s=>{if(s.isReturn||s.voided||s.ts<a||s.ts>=b)return;
-    const k=new Date(s.ts).getHours();h[k].rev+=+s.total||0;h[k].n++;h[k].items+=(s.items||[]).reduce((x,i)=>x+(+i.qty||0),0)});
-  return{h,f,t,days:Math.round((b-a)/864e5)}}
+    const d=new Date(s.ts),k=d.getHours();set.add(d.toDateString());lo=Math.min(lo,k);hi=Math.max(hi,k);
+    rev+=+s.total||0;n++;items+=(s.items||[]).reduce((x,i)=>x+(+i.qty||0),0)});
+  const days=R.all?set.size:Math.round((b-a)/864e5),hrs=n?(hi-lo+1)*days:0;
+  return{days,rev,n,items,hrs}}
 function hrInner(){
-  const d=hrData(),H=d.h,M=S.hr.m,val=x=>M==='sales'?x.rev:x.n;
-  let lo=6,hi=21;H.forEach((x,i)=>{if(x.n){lo=Math.min(lo,i);hi=Math.max(hi,i)}});
-  const rows=[];for(let i=lo;i<=hi;i++)rows.push(i);
-  const totR=H.reduce((a,x)=>a+x.rev,0),totN=H.reduce((a,x)=>a+x.n,0),totI=H.reduce((a,x)=>a+x.items,0),
-    mx=Math.max(1,...rows.map(i=>val(H[i]))),pkV=Math.max(...rows.map(i=>val(H[i]))),pk=pkV>0?rows.find(i=>val(H[i])===pkV):-1,
-    seg=(k,l)=>'<button class="'+(M===k?'on':'')+'" onclick="hrSet(\'m\',\''+k+'\')">'+l+'</button>',
-    fmt=x=>M==='sales'?kfmt(x):String(x);
-  return '<div class="ch"><h3>'+ico('recent',18)+' Sales &amp; customers per hour</h3><div class="tg">'+seg('sales','Sales ₱')+seg('cust','Customers')+'<button onclick="hrCSV()">⬇ CSV</button></div></div>'+
-  '<div class="hrd"><button onclick="hrQuick(\'today\')">Today</button><button onclick="hrQuick(\'yest\')">Yesterday</button><button onclick="hrQuick(\'week\')">Last 7 days</button>'+
-  '<span class="sm">From</span><input type="date" value="'+d.f+'" onchange="hrSet(\'from\',this.value)"><span class="sm">to</span><input type="date" value="'+d.t+'" onchange="hrSet(\'to\',this.value)"></div>'+
-  '<div class="hrs"><div><b>'+peso(totR)+'</b><span>Total sales</span></div><div><b>'+totN+'</b><span>Customers (transactions)</span></div><div><b>'+(totN?peso(totR/totN):'—')+'</b><span>Average per customer</span></div><div><b>'+(pk>=0?hrLbl(pk)+' – '+hrLbl((pk+1)%24):'—')+'</b><span>Busiest hour ('+(M==='sales'?'sales':'customers')+')</span></div></div>'+
-  '<div class="hrb">'+rows.map(i=>'<div class="hrc'+(i===pk?' pk':'')+(M==='cust'&&i!==pk?' cu':'')+'" title="'+hrLbl(i)+' · '+peso(H[i].rev)+' · '+H[i].n+' customer'+(H[i].n===1?'':'s')+'"><span>'+(val(H[i])?fmt(val(H[i])):'')+'</span><u style="height:'+(val(H[i])/mx*80)+'%"></u></div>').join('')+'</div>'+
-  '<div class="hrx">'+rows.map(i=>'<span>'+hrLbl(i).replace(' ','')+'</span>').join('')+'</div>'+
-  '<div class="tbl" style="margin-top:14px"><table><tr><th>Hour</th><th class="r">Customers</th><th class="r">Items sold</th><th class="r">Sales</th><th class="r">Avg / customer</th></tr>'+
-  rows.map(i=>{const x=H[i];return '<tr><td>'+hrLbl(i)+' – '+hrLbl((i+1)%24)+'</td><td class="r"><b>'+x.n+'</b></td><td class="r">'+x.items+'</td><td class="r">'+peso(x.rev)+'</td><td class="r">'+(x.n?peso(x.rev/x.n):'<span class="sm">—</span>')+'</td></tr>'}).join('')+
-  '<tr><td><b>Total</b></td><td class="r"><b>'+totN+'</b></td><td class="r"><b>'+totI+'</b></td><td class="r"><b>'+peso(totR)+'</b></td><td class="r"><b>'+(totN?peso(totR/totN):'—')+'</b></td></tr></table></div>'+
-  '<div class="sm" style="margin-top:8px">A customer = one completed sale. Voided sales and refunds are not counted. Hours use this computer’s local time'+(d.days>1?'; the range covers '+d.days+' days added together':'')+'.</div>'}
+  const d=hrData(),seg=n=>d.hrs?n/d.hrs:0,tile=(v,l)=>'<div><b>'+v+'</b><span>'+l+'</span></div>';
+  return '<div class="ch"><h3>'+ico('recent',18)+' Average per hour</h3>'+calBtn()+'</div>'+
+  '<div class="hrs">'+tile(d.hrs?peso(seg(d.rev)):'—','Average sales per hour')+tile(d.hrs?seg(d.n).toFixed(1):'—','Average customers per hour')+tile(d.n?peso(d.rev/d.n):'—','Average per customer')+tile(peso(d.rev),'Total sales')+tile(d.n,'Total customers')+'</div>'+
+  '<div class="sm">A customer = one completed sale. Voided sales and refunds are not counted. The average is spread over the hours between the first and last sale in the period'+(d.days>1?' (each day counted separately)':'')+'.</div>'}
 function hrHTML(){return '<div class="card" id="hrc" style="margin-bottom:14px">'+hrInner()+'</div>'}
-function hrPaint(){const e=$('hrc');if(e)e.innerHTML=hrInner()}
-function hrSet(k,x){S.hr[k]=x;if(k==='from'&&S.hr.to&&S.hr.to<x)S.hr.to=x;hrPaint()}
-function hrQuick(r){
-  const d=new Date(),p=n=>String(n).padStart(2,'0'),f=x=>x.getFullYear()+'-'+p(x.getMonth()+1)+'-'+p(x.getDate()),y=new Date(d);y.setDate(d.getDate()-1);
-  if(r==='today'){S.hr.from=f(d);S.hr.to=f(d)}else if(r==='yest'){S.hr.from=f(y);S.hr.to=f(y)}else{const w=new Date(d);w.setDate(d.getDate()-6);S.hr.from=f(w);S.hr.to=f(d)}
-  hrPaint()}
-function hrCSV(){
-  const d=hrData(),rows=d.h.map((x,i)=>[hrLbl(i)+' - '+hrLbl((i+1)%24),x.n,x.items,+x.rev.toFixed(2),x.n?+(x.rev/x.n).toFixed(2):0]);
-  dlCSV('800plus-hourly-'+d.f+(d.t!==d.f?'-to-'+d.t:'')+'.csv',['Hour','Customers','Items sold','Sales','Average per customer'],rows)}
 (function(){const r=repHTML;repHTML=function(){return hrHTML()+r()}})();
 </script>
 </body></html>
