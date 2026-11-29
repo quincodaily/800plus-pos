@@ -1183,12 +1183,12 @@ function rdDoc(kind,sm,i){
   if(kind==='X'&&!i.all)h+=r('Cashier',esc(i.cashier));
   h+=r(kind==='X'&&!i.all?'Shift start':'From',fT(i.from))+(i.to?r(kind==='X'&&!i.all?'Shift end':'To',fT(i.to)):'')+r('Printed',fT(new Date()));
   if(kind==='Z')h+=r('Issued by',esc(i.by));
-  h+=d+RD.head('SALES SUMMARY')+r('Transactions',sm.count||0)+r('Gross sales',peso(+sm.gross||0))+r('Discounts','−'+peso(+sm.discount||0))+r('NET SALES',peso(+sm.net||0),1)+
+  h+=d+RD.head('SALES SUMMARY')+r('Transactions',sm.count||0)+r('Gross sales',peso(+sm.gross||0))+r('Discounts','−'+peso(+sm.discount||0))+((sm.refunds&&sm.refunds.count)?r('Refunds ('+sm.refunds.count+')','−'+peso(+sm.refunds.amount||0)):'')+r('NET SALES',peso(+sm.net||0),1)+
      d+RD.head('PAYMENT METHOD')+payRows(sm).map(([k,x])=>r((PAYN[k]||esc(k))+' ('+x.count+')',peso(+x.amount||0))).join('')+
      d+RD.head('VOIDED (not counted)')+r('Voided sales ('+(vd.count||0)+')',peso(+vd.amount||0));
   if(kind==='X'&&!i.all&&i.opening!=null){
     const cash=+((sm.by_pay||{}).cash||{}).amount||0,exp=(+i.opening||0)+cash;
-    h+=d+RD.head('CASH DRAWER')+r('Opening cash',peso(+i.opening||0))+r('+ Cash sales',peso(cash))+r('Expected cash',peso(exp),1)+(i.counted!=null?r('Counted cash',peso(+i.counted))+r('Over / Short',sgn(i.counted-exp),1):'')}
+    h+=d+RD.head('CASH DRAWER')+r('Opening cash',peso(+i.opening||0))+r('+ Cash sales (after refunds)',peso(cash))+r('Expected cash',peso(exp),1)+(i.counted!=null?r('Counted cash',peso(+i.counted))+r('Over / Short',sgn(i.counted-exp),1):'')}
   if(kind==='Z'||i.all){
     h+=d+RD.head('PER CASHIER')+((sm.by_cashier||[]).map(c=>'<div style="margin-bottom:6px"><div style="font-weight:800">'+esc(c.cashier)+'</div>'+r('Transactions',c.count)+r('Net sales',peso(+c.net||0),1)+r('Cash',peso(+c.cash||0))+r('GCash',peso(+c.gcash||0))+r('Card',peso(+c.card||0))+'</div>').join('')||'<div>No sales</div>')}
   if(kind==='Z'&&(sm.shifts||[]).length){
@@ -1832,5 +1832,114 @@ async function loyHist(id){
   modal('<h3 style="margin-top:0;color:var(--red)">'+esc(c.name)+'</h3><div class="sm" style="margin-bottom:8px">Card '+esc(c.card_no)+' · <b>'+c.points+'</b> points</div>'+
   (data.length?'<div class="tbl"><table><tr><th>Date</th><th>What</th><th class="r">Points</th><th class="r">Sale</th></tr>'+data.map(t=>'<tr><td class="sm">'+fT(t.created_at)+'</td><td>'+({earn:'Purchase',void:'Sale voided',adjust:'Adjustment'}[t.kind]||esc(t.kind))+(t.note?'<div class="sm">'+esc(t.note)+'</div>':'')+'</td><td class="r '+(t.points<0?'neg-tx':'pos-tx')+'">'+(t.points>0?'+':'')+t.points+'</td><td class="r">'+(t.amount?peso(Math.abs(+t.amount)):'—')+'</td></tr>').join('')+'</table></div>':'<div class="sm">No activity yet.</div>')+
   '<div style="margin-top:14px"><button onclick="closeModal()">Close</button></div>')}
+</script>
+<script id="v19js">
+/* ===== v19: return / refund / exchange (cashier, manager approves) + returns in Reports ===== */
+S.returns=[];S.ret=null;
+const RET_DAYS=7;
+async function rpcT(fn,args){
+  const {data,error}=await sb.rpc(fn,args);
+  if(error){const m=error.message||'Error';throw new Error(/could not find the function|schema cache/i.test(m)?'The database needs returns.sql first (see README).':m)}
+  return data}
+const retNo=n=>String(n||0).padStart(6,'0');
+
+/* ----- staff side: returns show up in the sales numbers (negative sales) ----- */
+const isStaffRole=()=>{const u=user();return !!u&&(u.role==='admin'||u.role==='manager')};
+async function loadReturns(){
+  try{const {data,error}=await sb.from('returns').select('*').order('created_at',{ascending:false}).range(0,999);if(!error)S.returns=data}catch(e){}}
+function retSale(r){
+  const cost=(r.items||[]).reduce((a,i)=>a+(i.restock===false?0:(+i.qty||0)*((prod(i.id)||{}).cost||0)),0);
+  return {id:r.id,ts:new Date(r.created_at).getTime(),cashier:r.cashier,items:(r.items||[]).map(i=>({id:i.id,name:i.name,qty:-i.qty,price:i.price})),subtotal:-(+r.refund_amount),cost:-cost,discType:'none',discVal:'',idNo:'',discount:0,total:-(+r.refund_amount),pay:r.refund_method||'cash',cash:0,change:0,rx:false,isReturn:true}}
+function injectReturns(){S.sales=S.sales.filter(s=>!s.isReturn).concat(S.returns.map(retSale))}
+(function(){const l0=load;load=async function(n){const r=await l0(n);if(n==='sales'&&isStaffRole()){await loadReturns();injectReturns()}return r}})();
+
+/* ----- the slip (58mm, prints with the same Print button as readings) ----- */
+function retRcpNo(r){const s=S.sales.find(x=>x.id===r.sale_id);return s?rcp(s):(r.rcpNo||'')}
+function retDoc(r,re){
+  const R=RD.row,d=RD.dash,items=r.items||[],sum=items.reduce((a,i)=>a+i.qty*i.price,0),share=sum-(+r.value||0);
+  return '<div style="text-align:center;font-size:20px;font-weight:900">'+esc(STORE.name)+'</div>'+(STORE.addr?'<div style="text-align:center;font-size:12px">'+esc(STORE.addr)+'</div>':'')+
+   '<div style="text-align:center;font-size:17px;font-weight:900;margin-top:8px;letter-spacing:.04em">'+(r.kind==='exchange'?'EXCHANGE (REFUND SLIP)':'REFUND')+'</div>'+(re?'<div style="text-align:center;font-weight:800;font-size:12px">*** REPRINT ***</div>':'')+d+
+   R('Return No.',retNo(r.return_no),1)+R('Date',fT(r.created_at))+(retRcpNo(r)?R('Original receipt',esc(retRcpNo(r))):'')+R('Cashier',esc(r.cashier))+R('Approved by',esc(r.approver))+d+
+   items.map(i=>'<div style="font-weight:700">'+i.qty+' '+esc(i.name)+'</div>'+R('<span style="font-size:12px">@ '+peso(i.price)+(i.restock===false?' · not back in stock':'')+'</span>',peso(i.qty*i.price))).join('')+
+   (share>0.004?d+R('Discount share','−'+peso(share)):'')+d+R('REFUND TOTAL',peso(+r.value||0),1)+R('Paid back by',({cash:'Cash',gcash:'GCash',card:'Card'})[r.refund_method]||esc(r.refund_method||'Cash'))+
+   (r.reason?'<div style="margin-top:6px;font-size:12px">Reason: '+esc(r.reason)+'</div>':'')+
+   (r.kind==='exchange'?'<div style="margin-top:6px;font-size:12px;font-weight:700">Exchange: the new items are rung up as a separate sale. Take this refund off what the customer pays.</div>':'')+
+   d+'<div style="margin-top:12px">Customer: ________________</div><div style="text-align:center;font-weight:900;margin-top:12px">*** '+(r.kind==='exchange'?'EXCHANGE':'REFUND')+' ***</div>'}
+function showReturnSlip(r,re,doneJs){
+  modal('<div class="rd" style="font:600 13.5px/1.5 Arial,Helvetica,sans-serif;color:#000;background:#fff;padding:18px 14px 22px;border-radius:10px">'+retDoc(r,re)+'</div><div class="noprint rcb"><button class="g" onclick="printRd()">🖨 Print slip</button><button class="p" onclick="'+(doneJs||'closeModal()')+'">Done</button></div>')}
+(function(){const o0=openRcp;openRcp=function(id){
+  const s=S.sales.find(x=>x.id===id);
+  if(s&&s.isReturn){const r=S.returns.find(x=>x.id===id);if(r){showReturnSlip(r,true);return}}
+  o0(id)}})();
+
+/* ----- cashier: Return / Exchange ----- */
+function retOpen(){
+  S.ret={list:[],sale:null};
+  modal('<h3 style="margin-top:0;color:var(--red)">↩ Return / Exchange</h3><p class="sm">Returns are accepted within '+RET_DAYS+' days of the purchase. Type the receipt number printed on the customer’s receipt, or just its last 4 digits.</p><label>Receipt number</label><input id="rt_q" autocomplete="off" placeholder="RCP-20261125-8820 or 8820" onkeydown="if(event.key===\'Enter\')retFind()"><div style="display:flex;gap:8px;margin-top:12px"><button onclick="closeModal()">Cancel</button><button class="p" style="flex:1" onclick="retFind()">Find sale</button></div><div id="rt_res" style="margin-top:12px"></div>');
+  setTimeout(()=>{const e=document.getElementById('rt_q');if(e)e.focus()},60)}
+async function retFind(){
+  const q=v('rt_q').trim(),r=$('rt_res');if(!q)return;
+  if(!navigator.onLine){r.innerHTML='<div class="err">Returns need an internet connection.</div>';return}
+  try{
+    const list=await rpcT('return_find',{p_q:q});S.ret.list=list;
+    r.innerHTML=list.length?list.map((s,i)=>'<button style="display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;margin-top:6px" '+(s.voided?'disabled':'')+' onclick="retPick('+i+')"><span><b>'+esc(s.rcp)+'</b><span class="sm"> · '+fT(s.sold_at)+' · '+esc(s.cashier)+(s.voided?' · VOIDED':'')+'</span></span><span>'+peso(+s.total)+'</span></button>').join(''):'<div class="sm">No sale found in the last 30 days for “'+esc(q)+'”.</div>'}
+  catch(x){r.innerHTML='<div class="err">'+esc(x.message)+'</div>'}}
+function retPick(i){S.ret.sale=S.ret.list[i];retForm()}
+function retForm(){
+  const s=S.ret.sale,items=s.items||[],factor=+s.subtotal>0?(+s.total/+s.subtotal):1,ret=s.returned||{};
+  const old=Date.now()-new Date(s.sold_at)>RET_DAYS*864e5&&!(user()&&user().role==='admin');
+  const pm=String(s.pay||'cash').toLowerCase();
+  modal('<h3 style="margin-top:0;color:var(--red)">↩ '+esc(s.rcp)+'</h3><div class="sm" style="margin-bottom:8px">'+fT(s.sold_at)+' · '+esc(s.cashier)+' · paid '+esc(pm)+' · '+peso(+s.total)+'</div>'+
+  (old?'<div class="err">This sale is older than '+RET_DAYS+' days. Returns are not accepted.</div>':'')+
+  '<div class="tbl"><table><tr><th>Item</th><th class="r">Bought</th><th class="r">Pays back</th><th class="r">Return qty</th><th>Back in stock</th></tr>'+
+  items.map((i,n)=>{const left=(+i.qty||0)-(+ret[i.id]||0);return '<tr><td>'+esc(i.name)+(ret[i.id]?'<div class="sm">'+ret[i.id]+' already returned</div>':'')+'</td><td class="r">'+i.qty+'</td><td class="r">'+peso(i.price*factor)+'</td><td class="r"><input id="rt_n'+n+'" type="number" min="0" max="'+left+'" value="0" '+(left<=0?'disabled':'')+' style="width:70px;text-align:right" oninput="retCalc()"></td><td><label style="margin:0;display:flex;gap:6px;align-items:center"><input id="rt_s'+n+'" type="checkbox" checked style="width:auto"> yes</label></td></tr>'}).join('')+'</table></div>'+
+  '<div class="sm" style="margin:6px 0">Untick “Back in stock” for damaged or expired items so they are not added back to inventory.</div>'+
+  '<div class="row2"><div><label>Type</label><select id="rt_k" onchange="retCalc()"><option value="refund">Refund</option><option value="exchange">Exchange</option></select></div><div><label>Pay back by</label><select id="rt_m"><option value="cash"'+(pm==='cash'?' selected':'')+'>Cash</option><option value="gcash"'+(pm==='gcash'?' selected':'')+'>GCash</option><option value="card"'+(pm==='card'?' selected':'')+'>Card</option></select></div></div>'+
+  '<div class="hint" id="rt_h"></div>'+
+  '<div class="row2"><div><label>Reason</label><select id="rt_r"><option>Wrong item</option><option>Damaged / defective</option><option>Expired</option><option>Customer changed mind</option><option>Other</option></select></div><div><label>Details (optional)</label><input id="rt_d" autocomplete="off"></div></div>'+
+  '<div style="font-weight:800;font-size:16px;margin-top:10px">Refund total: <span id="rt_v" style="color:var(--red)">'+peso(0)+'</span></div>'+
+  '<label>Manager password</label><input id="rt_pin" type="password" autocomplete="new-password" autocapitalize="off" placeholder="A manager must approve" onkeydown="if(event.key===\'Enter\')retGo()">'+
+  '<div style="display:flex;gap:8px;margin-top:14px"><button onclick="retOpen()">Back</button><button class="p" style="flex:1" id="rt_btn" onclick="retGo()"'+(old?' disabled':'')+'>Approve &amp; process</button></div><div class="err" id="rt_e"></div>');
+  retCalc()}
+function retCalc(){
+  const s=S.ret.sale,items=s.items||[],factor=+s.subtotal>0?(+s.total/+s.subtotal):1;let val=0;
+  items.forEach((i,n)=>{const q=Math.max(0,parseInt(v('rt_n'+n))||0);val+=Math.round(q*i.price*factor*100)/100});
+  $('rt_v').textContent=peso(val);
+  $('rt_h').textContent=v('rt_k')==='exchange'?'Exchange: this refund is recorded now. Then ring up the new items as a normal sale, and take the refund off what the customer pays (use the same payment method).':''}
+async function retGo(){
+  const s=S.ret.sale,items=s.items||[],ret=s.returned||{},e=$('rt_e'),b=$('rt_btn'),pin=v('rt_pin');
+  const sel=[];
+  for(let n=0;n<items.length;n++){
+    const q=parseInt(v('rt_n'+n))||0;if(q<=0)continue;
+    const left=(+items[n].qty||0)-(+ret[items[n].id]||0);
+    if(q>left){e.textContent='Only '+left+' of '+items[n].name+' can be returned.';return}
+    sel.push({id:items[n].id,qty:q,restock:document.getElementById('rt_s'+n).checked})}
+  if(!sel.length){e.textContent='Enter the quantity to return for at least one item.';return}
+  if(!pin){e.textContent='Enter the manager password.';return}
+  if(!navigator.onLine){e.textContent='Returns need an internet connection.';return}
+  b.disabled=true;e.textContent='';
+  const reason=v('rt_r')+(v('rt_d').trim()?': '+v('rt_d').trim():''),kind=v('rt_k'),method=v('rt_m');
+  try{
+    const r=await rpcT('process_return',{p:{sale_id:s.id,items:sel,reason,kind,method,pin}});
+    if(!r||!r.ok){e.textContent=(r&&r.error)||'Wrong manager password.';$('rt_pin').value='';b.disabled=false;return}
+    const slip={return_no:r.return_no,created_at:new Date().toISOString(),sale_id:s.id,rcpNo:s.rcp,cashier:S.me,approver:r.approver,kind,reason,value:r.value,refund_amount:r.value,refund_method:method,
+      items:sel.map(x=>{const it=items.find(y=>y.id===x.id);return{id:x.id,name:it.name,qty:x.qty,price:+it.price,restock:x.restock}})};
+    await Promise.all(['sales','products'].map(load));
+    showReturnSlip(slip,false,kind==='exchange'?"closeModal();S.pm='prod';render();repToast('Now add the new items for the exchange')":'closeModal();render()')}
+  catch(x){e.textContent=x.message;b.disabled=false}}
+
+/* sidebar button (cashier) + Reports list (admin / manager) */
+(function(){const r0=render;render=function(){r0();try{
+  const u=user();
+  if(u&&u.role==='cashier'){const st=document.getElementById('st');
+    if(st&&!document.getElementById('retcard'))st.insertAdjacentHTML('beforebegin','<div class="sc" id="retcard"><div class="qa"><button onclick="retOpen()">↩ Return / Exchange</button></div></div>')}
+}catch(e){console.error(e)}}})();
+function returnsHTML(){
+  if(!isStaffRole())return '';
+  const L=S.returns.slice(0,30);
+  return '<div class="card" style="margin-top:14px"><h3 style="margin-top:0">Returns &amp; refunds</h3>'+
+    (L.length?'<div class="sm" style="margin-bottom:8px">Refunds are already subtracted from the sales totals above (shown as negative sales).</div><div class="tbl"><table><tr><th>Return</th><th>Date</th><th>Original receipt</th><th>Type</th><th class="r">Refund</th><th>By</th><th>Approved</th><th>Reason</th><th></th></tr>'+
+    L.map(r=>'<tr><td><b>'+retNo(r.return_no)+'</b></td><td class="sm">'+fT(r.created_at)+'</td><td class="sm">'+esc(retRcpNo(r)||'—')+'</td><td>'+(r.kind==='exchange'?'Exchange':'Refund')+'</td><td class="r"><b>'+peso(+r.refund_amount)+'</b><div class="sm">'+esc(r.refund_method||'')+'</div></td><td>'+esc(r.cashier)+'</td><td>'+esc(r.approver)+'</td><td class="sm">'+esc(r.reason||'')+'</td><td><button onclick="openRcp(\''+r.id+'\')">View</button></td></tr>').join('')+'</table></div>':'<div class="sm">No returns yet.</div>')+'</div>'}
+(function(){const r=repHTML;repHTML=function(){return r()+returnsHTML()}})();
 </script>
 </body></html>
