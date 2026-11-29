@@ -722,6 +722,7 @@ function ivList(){
   if(I.f==='in'&&st!=='in')return false;
   if(I.cat&&p.category!==I.cat)return false;
   if(I.sup&&p.supplier!==I.sup)return false;
+  if(I.flag&&!p.note)return false;
   if(I.mov&&iMov((sm[p.id]||{}).qty||0)[1]!==I.mov)return false;
   return true}).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>({p,n30:(sm[p.id]||{}).qty||0}));
 }
@@ -738,11 +739,11 @@ function invRows(){
  const rows=L.slice((S.iv.pg-1)*n,S.iv.pg*n);
  return rows.map(({p,n30})=>{
   const st=iStat(p),pu=p.cost>0?p.price-p.cost:null,mg=pu!=null&&p.price>0?pu/p.price*100:null,mv=iMov(n30),sn=supName(p.supplier);
-  return '<tr><td><div class="pn"><span class="pi">'+ivi('cap',18)+'</span><div><b>'+esc(p.name)+(p.rx?' <span class="tag r">Rx</span>':'')+'</b>'+(p.generic?'<div class="sm">'+esc(p.generic)+'</div>':'')+(p.itemNo?'<span class="bc" style="margin-right:4px">Item '+esc(p.itemNo)+'</span>':'')+(p.barcode?'<span class="bc">'+esc(p.barcode)+'</span>':'')+'</div></div></td>'+
+  return '<tr><td><div class="pn"><span class="pi">'+ivi('cap',18)+'</span><div><b>'+esc(p.name)+(p.rx?' <span class="tag r">Rx</span>':'')+'</b>'+flagBadge(p)+(p.generic?'<div class="sm">'+esc(p.generic)+'</div>':'')+(p.itemNo?'<span class="bc" style="margin-right:4px">Item '+esc(p.itemNo)+'</span>':'')+(p.barcode?'<span class="bc">'+esc(p.barcode)+'</span>':'')+'</div></div></td>'+
   '<td>'+esc(p.category)+'</td><td>'+(sn?'<span class="sup">'+esc(sn)+'</span>':'<span class="sm">—</span>')+'</td>'+
   '<td>'+(p.expiry?esc(p.expiry)+' '+expTag(p.expiry):'<span class="sm">—</span>')+'</td>'+
   '<td class="r'+(st==='in'?'':' neg')+'"><b>'+p.stock+'</b> pcs</td><td class="r">'+(p.cost>0?peso(p.cost):'<span class="sm">not set</span>')+'</td><td class="r"><b>'+peso(p.price)+'</b></td>'+
-  '<td class="r">'+(pu==null?'<span class="sm">—</span>':'<span class="'+(pu<0?'neg':'gn')+'">'+(pu<0?'−':'+')+peso(Math.abs(pu))+'</span><br><span class="mp'+(mg<20?' lo':'')+'">'+mg.toFixed(1)+'% margin</span>')+'</td>'+
+  '<td class="r">'+(pu==null?'<span class="sm">—</span>':'<span class="'+(pu<0?'neg':'gn')+'">'+(pu<0?'−':'+')+peso(Math.abs(pu))+'</span><br><span class="mp'+(mg!=null&&mg<20?' lo':'')+'">'+(mg!=null?mg.toFixed(1)+'% margin':'no sale price')+'</span>')+'</td>'+
   '<td><span class="sb '+st+'">'+({exp:'Expired',out:'Out of stock',crit:'Critical',low:'Low stock','in':'In stock'})[st]+'</span></td>'+
   '<td><span class="mvb '+mv[1]+'">'+mv[0]+'</span><div class="sm">'+n30+' sold</div></td>'+
   '<td><div class="ia"><button title="View" onclick="viewProd(\''+p.id+'\')">'+ivi('eye')+'</button><button title="Edit" onclick="prodForm(\''+p.id+'\')">'+ivi('edit')+'</button><button title="Delete" onclick="del(\'products\',\''+p.id+'\')">'+ivi('trash')+'</button></div></td></tr>'}).join('')||'<tr><td colspan="10" class="sm" style="padding:22px;text-align:center">No products found.</td></tr>'}
@@ -754,7 +755,7 @@ function invHTML(){
  const card=(c,k,n,l)=>'<div class="ivc '+c+'"><i>'+(IC[k]?ico(k,18):ivi(k,18))+'</i><b>'+n.toLocaleString()+'</b><span>'+l+'</span></div>';
  const pill=(k,l,col)=>'<button class="ivp'+(I.f===k?' on':'')+'" onclick="ivSet(\'f\',\''+k+'\')">'+(col?'<u style="background:'+col+'"></u>':'')+l+'</button>';
  return '<div class="ivs">'+card('y','box',P.length,'Total Products')+card('g','trend',units,'Total Stock Units')+card('o','warn',lowc,'Low / Critical')+card('r','out',outexp,'Out / Expired')+card('g','bolt',fast,'Fast Moving')+card('y','truck',S.suppliers.length,'Suppliers')+'</div>'+
- '<div class="ivf">'+pill('all','All')+pill('exp','Expired','#c0262e')+pill('crit','Critical','#e08a00')+pill('low','Low','#d4a017')+pill('in','In Stock','#2e7d32')+
+ '<div class="ivf">'+pill('all','All')+pill('exp','Expired','#c0262e')+pill('crit','Critical','#e08a00')+pill('low','Low','#d4a017')+pill('in','In Stock','#2e7d32')+flagPill()+
  '<select onchange="ivSet(\'cat\',this.value)"><option value="">All Categories</option>'+cats.map(c=>'<option'+(I.cat===c?' selected':'')+' value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select>'+
  '<select onchange="ivSet(\'sup\',this.value)"><option value="">All Suppliers</option>'+S.suppliers.map(s=>'<option value="'+s.id+'"'+(I.sup===s.id?' selected':'')+'>'+esc(s.name)+'</option>').join('')+'</select>'+
  '<select onchange="ivSet(\'mov\',this.value)"><option value="">All Movement</option>'+[['f','Fast moving'],['m','Moderate'],['s','Slow moving'],['n','No sales']].map(m=>'<option value="'+m[0]+'"'+(I.mov===m[0]?' selected':'')+'>'+m[1]+'</option>').join('')+'</select>'+
@@ -2055,5 +2056,31 @@ body.cash .cn{min-width:0}
   function mark(){document.querySelectorAll(SEL).forEach(e=>{if(!e.title&&e.scrollWidth>e.clientWidth+1)e.title=e.textContent.trim()})}
   new MutationObserver(()=>{clearTimeout(t);t=setTimeout(mark,150)}).observe(document.body,{childList:true,subtree:true});
 })();
+</script>
+
+<style id="v23css">
+.flg{display:inline-flex;align-items:center;gap:3px;margin-left:6px;padding:1px 8px;border-radius:999px;border:1px solid #e0a100;background:#fff4cf;color:#8a5a00;font-size:11px;font-weight:700;cursor:pointer;vertical-align:middle;line-height:18px}
+.flg:hover{background:#ffe9a6}
+.ivp.fl.on{background:#e0a100;border-color:#e0a100;color:#fff}
+.flbox{background:#fff4cf;border:1px solid #e0a100;border-radius:12px;padding:10px 12px;margin:0 0 12px;color:#5c3d00}
+.flbox b{display:block;margin-bottom:4px}.flbox ul{margin:0;padding-left:18px;font-size:13px}.flbox li{margin:3px 0}
+.role-manager .flfix{display:none!important}
+</style>
+<script id="v23js">
+/* ===== v23: products imported with problems are flagged "Needs review" in Inventory ===== */
+(function(){const t=TB.products[1];TB.products[1]=r=>Object.assign(t(r),{note:r.import_note||''})})();
+const flagList=p=>String(p.note||'').split('\n').map(x=>x.trim()).filter(Boolean);
+function flagBadge(p){const n=flagList(p).length;return n?' <button class="flg" onclick="flagView(\''+p.id+'\')" title="This product needs review">⚠ '+n+(n===1?' issue':' issues')+'</button>':''}
+function flagPill(){const n=S.products.filter(p=>p.note).length;if(!n&&!S.iv.flag)return '';return '<button class="ivp fl'+(S.iv.flag?' on':'')+'" onclick="ivSet(\'flag\','+(!S.iv.flag)+')">⚠ Needs review ('+n+')</button>'}
+function flagBox(p){return '<div class="flbox"><b>⚠ Needs review</b><ul>'+flagList(p).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>'}
+function flagView(id){const p=prod(id);if(!p)return;
+  modal('<h3 style="margin-top:0;color:var(--red)">'+esc(p.name)+'</h3>'+flagBox(p)+
+   '<div class="sm" style="margin-bottom:12px">Fix the details with Edit, then press “Mark as fixed” to remove the warning.</div>'+
+   '<div style="display:flex;gap:8px"><button onclick="closeModal()">Close</button><button onclick="prodForm(\''+p.id+'\')">Edit</button><button class="p flfix" style="flex:1" onclick="flagFix(\''+p.id+'\')">Mark as fixed</button></div><div class="err" id="fle"></div>')}
+async function flagFix(id){const r=await sb.from('products').update({import_note:null}).eq('id',id);
+  if(r.error){const e=$('fle')||$('fe');if(e)e.textContent=r.error.message;return}
+  const p=prod(id);if(p)p.note='';closeModal();try{await load('products')}catch(e){}render()}
+(function(){const v=viewProd;viewProd=function(id){v(id);const p=prod(id),m=document.querySelector('#modal .mb');if(p&&p.note&&m){const h=m.querySelector('h3');if(h)h.insertAdjacentHTML('afterend',flagBox(p))}}})();
+(function(){const f=prodForm;prodForm=function(id){f(id);const p=id&&prod(id),m=document.querySelector('#modal .mb');if(p&&p.note&&m){const h=m.querySelector('h3');if(h)h.insertAdjacentHTML('afterend',flagBox(p)+'<div style="margin:-4px 0 10px"><button class="flfix" onclick="flagFix(\''+p.id+'\')">Mark as fixed</button></div>')}}})();
 </script>
 </body></html>
