@@ -2039,4 +2039,21 @@ function hrInner(){
 function hrHTML(){return '<div class="card" id="hrc" style="margin-bottom:14px">'+hrInner()+'</div>'}
 (function(){const r=repHTML;repHTML=function(){return hrHTML()+r()}})();
 </script>
+<style id="v22css">
+/* ===== v22: long product names fade out at the edge (by width) — inventory + cashier ===== */
+.pn>div{min-width:0}
+.pn b,.pn .sm,.ctb td b,.ctb td .sm{display:block;max-width:240px;overflow:hidden;white-space:nowrap;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 34px),transparent)}
+body.cash .pc{min-width:0;overflow:hidden}
+body.cash .pc .pb{min-width:0}
+body.cash .pc .n,body.cash .pc .sm,body.cash .cn b{display:block;max-width:100%;overflow:hidden;white-space:nowrap;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 34px),transparent)}
+body.cash .cn{min-width:0}
+</style>
+<script id="v22js">
+/* show the full name as a tooltip (hover / long-press) whenever a name is faded */
+(function(){
+  const SEL='.pn b,.pn .sm,.ctb td b,.ctb td .sm,body.cash .pc .n,body.cash .pc .sm,body.cash .cn b';let t=0;
+  function mark(){document.querySelectorAll(SEL).forEach(e=>{if(!e.title&&e.scrollWidth>e.clientWidth+1)e.title=e.textContent.trim()})}
+  new MutationObserver(()=>{clearTimeout(t);t=setTimeout(mark,150)}).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
 </body></html>
