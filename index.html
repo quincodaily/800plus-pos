@@ -1942,4 +1942,58 @@ function returnsHTML(){
     L.map(r=>'<tr><td><b>'+retNo(r.return_no)+'</b></td><td class="sm">'+fT(r.created_at)+'</td><td class="sm">'+esc(retRcpNo(r)||'—')+'</td><td>'+(r.kind==='exchange'?'Exchange':'Refund')+'</td><td class="r"><b>'+peso(+r.refund_amount)+'</b><div class="sm">'+esc(r.refund_method||'')+'</div></td><td>'+esc(r.cashier)+'</td><td>'+esc(r.approver)+'</td><td class="sm">'+esc(r.reason||'')+'</td><td><button onclick="openRcp(\''+r.id+'\')">View</button></td></tr>').join('')+'</table></div>':'<div class="sm">No returns yet.</div>')+'</div>'}
 (function(){const r=repHTML;repHTML=function(){return r()+returnsHTML()}})();
 </script>
+<style id="v20css">
+.hrb{display:flex;align-items:flex-end;gap:6px;height:210px;border-bottom:1px solid var(--bd);padding-top:18px}
+.hrc{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px}
+.hrc u{display:block;width:70%;max-width:34px;min-height:2px;border-radius:6px 6px 0 0;text-decoration:none;background:linear-gradient(180deg,#d02a33,#e9a3a6)}
+.hrc.pk u{background:linear-gradient(180deg,#d4a017,#f1dd9c)}
+.hrc.cu u{background:linear-gradient(180deg,#2563eb,#a9c1f5)}
+.hrc span{font-size:10.5px;color:var(--mut);white-space:nowrap}
+.hrx{display:flex;gap:6px;margin-top:6px}.hrx span{flex:1;text-align:center;font-size:11px;color:var(--mut);white-space:nowrap}
+.hrs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.hrs div{background:#d4a01714;border:1px solid var(--bd);border-radius:12px;padding:10px 12px}
+.hrs b{display:block;font-size:18px;font-variant-numeric:tabular-nums}.hrs span{font-size:12px;color:var(--mut)}
+.hrd{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.hrd input[type=date]{width:auto;padding:6px 8px;font-size:13px}
+</style>
+<script id="v20js">
+/* ===== v20: Reports — sales and customer count per hour ===== */
+S.hr={from:'',to:'',m:'sales'};
+const hrLbl=i=>new Date(2000,0,1,i).toLocaleTimeString('en-US',{hour:'numeric'});
+function hrData(){
+  const F=S.hr,f=F.from||todayStr(),t=(F.to&&F.to>=f)?F.to:f,
+    a=new Date(f+'T00:00:00').getTime(),b=new Date(t+'T00:00:00').getTime()+864e5,
+    h=Array.from({length:24},()=>({rev:0,n:0,items:0}));
+  S.sales.forEach(s=>{if(s.isReturn||s.voided||s.ts<a||s.ts>=b)return;
+    const k=new Date(s.ts).getHours();h[k].rev+=+s.total||0;h[k].n++;h[k].items+=(s.items||[]).reduce((x,i)=>x+(+i.qty||0),0)});
+  return{h,f,t,days:Math.round((b-a)/864e5)}}
+function hrInner(){
+  const d=hrData(),H=d.h,M=S.hr.m,val=x=>M==='sales'?x.rev:x.n;
+  let lo=6,hi=21;H.forEach((x,i)=>{if(x.n){lo=Math.min(lo,i);hi=Math.max(hi,i)}});
+  const rows=[];for(let i=lo;i<=hi;i++)rows.push(i);
+  const totR=H.reduce((a,x)=>a+x.rev,0),totN=H.reduce((a,x)=>a+x.n,0),totI=H.reduce((a,x)=>a+x.items,0),
+    mx=Math.max(1,...rows.map(i=>val(H[i]))),pkV=Math.max(...rows.map(i=>val(H[i]))),pk=pkV>0?rows.find(i=>val(H[i])===pkV):-1,
+    seg=(k,l)=>'<button class="'+(M===k?'on':'')+'" onclick="hrSet(\'m\',\''+k+'\')">'+l+'</button>',
+    fmt=x=>M==='sales'?kfmt(x):String(x);
+  return '<div class="ch"><h3>'+ico('recent',18)+' Sales &amp; customers per hour</h3><div class="tg">'+seg('sales','Sales ₱')+seg('cust','Customers')+'<button onclick="hrCSV()">⬇ CSV</button></div></div>'+
+  '<div class="hrd"><button onclick="hrQuick(\'today\')">Today</button><button onclick="hrQuick(\'yest\')">Yesterday</button><button onclick="hrQuick(\'week\')">Last 7 days</button>'+
+  '<span class="sm">From</span><input type="date" value="'+d.f+'" onchange="hrSet(\'from\',this.value)"><span class="sm">to</span><input type="date" value="'+d.t+'" onchange="hrSet(\'to\',this.value)"></div>'+
+  '<div class="hrs"><div><b>'+peso(totR)+'</b><span>Total sales</span></div><div><b>'+totN+'</b><span>Customers (transactions)</span></div><div><b>'+(totN?peso(totR/totN):'—')+'</b><span>Average per customer</span></div><div><b>'+(pk>=0?hrLbl(pk)+' – '+hrLbl((pk+1)%24):'—')+'</b><span>Busiest hour ('+(M==='sales'?'sales':'customers')+')</span></div></div>'+
+  '<div class="hrb">'+rows.map(i=>'<div class="hrc'+(i===pk?' pk':'')+(M==='cust'&&i!==pk?' cu':'')+'" title="'+hrLbl(i)+' · '+peso(H[i].rev)+' · '+H[i].n+' customer'+(H[i].n===1?'':'s')+'"><span>'+(val(H[i])?fmt(val(H[i])):'')+'</span><u style="height:'+(val(H[i])/mx*80)+'%"></u></div>').join('')+'</div>'+
+  '<div class="hrx">'+rows.map(i=>'<span>'+hrLbl(i).replace(' ','')+'</span>').join('')+'</div>'+
+  '<div class="tbl" style="margin-top:14px"><table><tr><th>Hour</th><th class="r">Customers</th><th class="r">Items sold</th><th class="r">Sales</th><th class="r">Avg / customer</th></tr>'+
+  rows.map(i=>{const x=H[i];return '<tr><td>'+hrLbl(i)+' – '+hrLbl((i+1)%24)+'</td><td class="r"><b>'+x.n+'</b></td><td class="r">'+x.items+'</td><td class="r">'+peso(x.rev)+'</td><td class="r">'+(x.n?peso(x.rev/x.n):'<span class="sm">—</span>')+'</td></tr>'}).join('')+
+  '<tr><td><b>Total</b></td><td class="r"><b>'+totN+'</b></td><td class="r"><b>'+totI+'</b></td><td class="r"><b>'+peso(totR)+'</b></td><td class="r"><b>'+(totN?peso(totR/totN):'—')+'</b></td></tr></table></div>'+
+  '<div class="sm" style="margin-top:8px">A customer = one completed sale. Voided sales and refunds are not counted. Hours use this computer’s local time'+(d.days>1?'; the range covers '+d.days+' days added together':'')+'.</div>'}
+function hrHTML(){return '<div class="card" id="hrc" style="margin-bottom:14px">'+hrInner()+'</div>'}
+function hrPaint(){const e=$('hrc');if(e)e.innerHTML=hrInner()}
+function hrSet(k,x){S.hr[k]=x;if(k==='from'&&S.hr.to&&S.hr.to<x)S.hr.to=x;hrPaint()}
+function hrQuick(r){
+  const d=new Date(),p=n=>String(n).padStart(2,'0'),f=x=>x.getFullYear()+'-'+p(x.getMonth()+1)+'-'+p(x.getDate()),y=new Date(d);y.setDate(d.getDate()-1);
+  if(r==='today'){S.hr.from=f(d);S.hr.to=f(d)}else if(r==='yest'){S.hr.from=f(y);S.hr.to=f(y)}else{const w=new Date(d);w.setDate(d.getDate()-6);S.hr.from=f(w);S.hr.to=f(d)}
+  hrPaint()}
+function hrCSV(){
+  const d=hrData(),rows=d.h.map((x,i)=>[hrLbl(i)+' - '+hrLbl((i+1)%24),x.n,x.items,+x.rev.toFixed(2),x.n?+(x.rev/x.n).toFixed(2):0]);
+  dlCSV('800plus-hourly-'+d.f+(d.t!==d.f?'-to-'+d.t:'')+'.csv',['Hour','Customers','Items sold','Sales','Average per customer'],rows)}
+(function(){const r=repHTML;repHTML=function(){return hrHTML()+r()}})();
+</script>
 </body></html>
