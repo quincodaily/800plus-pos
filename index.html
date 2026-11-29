@@ -722,7 +722,7 @@ function ivList(){
   if(I.f==='in'&&st!=='in')return false;
   if(I.cat&&p.category!==I.cat)return false;
   if(I.sup&&p.supplier!==I.sup)return false;
-  if(I.flag&&!p.note)return false;
+  if(I.flag&&!flagHas(p,I.flag))return false;
   if(I.mov&&iMov((sm[p.id]||{}).qty||0)[1]!==I.mov)return false;
   return true}).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>({p,n30:(sm[p.id]||{}).qty||0}));
 }
@@ -2043,17 +2043,19 @@ function hrHTML(){return '<div class="card" id="hrc" style="margin-bottom:14px">
 <style id="v22css">
 /* ===== v22: long product names fade out at the edge (by width) — inventory + cashier ===== */
 .pn>div{min-width:0}
-.pn b,.pn .sm,.ctb td b,.ctb td .sm{display:block;max-width:240px;overflow:hidden;white-space:nowrap;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 34px),transparent)}
+.pn b,.pn .sm,.ctb td b,.ctb td .sm{display:block;max-width:240px;overflow:hidden;white-space:nowrap}
 body.cash .pc{min-width:0;overflow:hidden}
 body.cash .pc .pb{min-width:0}
-body.cash .pc .n,body.cash .pc .sm,body.cash .cn b{display:block;max-width:100%;overflow:hidden;white-space:nowrap;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 34px),transparent)}
+body.cash .pc .n,body.cash .pc .sm,body.cash .cn b{display:block;max-width:100%;overflow:hidden;white-space:nowrap}
 body.cash .cn{min-width:0}
+.cutn{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 34px),transparent)}
 </style>
 <script id="v22js">
 /* show the full name as a tooltip (hover / long-press) whenever a name is faded */
 (function(){
   const SEL='.pn b,.pn .sm,.ctb td b,.ctb td .sm,body.cash .pc .n,body.cash .pc .sm,body.cash .cn b';let t=0;
-  function mark(){document.querySelectorAll(SEL).forEach(e=>{if(!e.title&&e.scrollWidth>e.clientWidth+1)e.title=e.textContent.trim()})}
+  function mark(){document.querySelectorAll(SEL).forEach(e=>{const o=e.scrollWidth>e.clientWidth+1;e.classList.toggle('cutn',o);if(o&&!e.title)e.title=e.textContent.trim()})}
+  window.addEventListener('resize',()=>{clearTimeout(t);t=setTimeout(mark,150)});
   new MutationObserver(()=>{clearTimeout(t);t=setTimeout(mark,150)}).observe(document.body,{childList:true,subtree:true});
 })();
 </script>
@@ -2063,16 +2065,36 @@ body.cash .cn{min-width:0}
 .flg:hover{background:#ffe9a6}
 .ivp.fl.on{background:#e0a100;border-color:#e0a100;color:#fff}
 .flbox{background:#fff4cf;border:1px solid #e0a100;border-radius:12px;padding:10px 12px;margin:0 0 12px;color:#5c3d00}
-.flbox b{display:block;margin-bottom:4px}.flbox ul{margin:0;padding-left:18px;font-size:13px}.flbox li{margin:3px 0}
+.flbox b{display:block;margin-bottom:4px}.flbox ul{margin:0;padding-left:18px;font-size:13px}.flbox li{margin:8px 0}.flbox li strong{color:#8a3b00}.flbox .td{margin-top:2px;font-weight:600}.flg i{font-style:normal;opacity:.75}
 .role-manager .flfix{display:none!important}
 </style>
 <script id="v23js">
-/* ===== v23: products imported with problems are flagged "Needs review" in Inventory ===== */
+/* ===== v23: products imported with problems are flagged "Needs review" in Inventory — each flag says WHAT to review ===== */
 (function(){const t=TB.products[1];TB.products[1]=r=>Object.assign(t(r),{note:r.import_note||''})})();
-const flagList=p=>String(p.note||'').split('\n').map(x=>x.trim()).filter(Boolean);
-function flagBadge(p){const n=flagList(p).length;return n?' <button class="flg" onclick="flagView(\''+p.id+'\')" title="This product needs review">⚠ '+n+(n===1?' issue':' issues')+'</button>':''}
-function flagPill(){const n=S.products.filter(p=>p.note).length;if(!n&&!S.iv.flag)return '';return '<button class="ivp fl'+(S.iv.flag?' on':'')+'" onclick="ivSet(\'flag\','+(!S.iv.flag)+')">⚠ Needs review ('+n+')</button>'}
-function flagBox(p){return '<div class="flbox"><b>⚠ Needs review</b><ul>'+flagList(p).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>'}
+const FLAG_TYPES=[
+ [/^No barcode/,'nobar','No barcode','Scan or type the barcode in Edit.'],
+ [/left blank here\. Add the correct/,'bcblank','Barcode missing','This barcode was shared with another product, so it was removed. Add the correct barcode in Edit.'],
+ [/is also listed for item/,'bcshare','Shared barcode','Check the box: if this barcode is not this product’s, correct it in Edit.'],
+ [/already used by another product/,'bcused','Barcode already used','Another product already has this barcode. Add the correct one in Edit.'],
+ [/^No sale price/,'noprice','No sale price','Enter the sale price in Edit. Until then it sells at ₱0.'],
+ [/higher than the sale price/,'costhigh','Cost above price','Check the unit cost and sale price in Edit — one of them may be a typo.'],
+ [/^Unit cost was/,'costfree','Cost was “FREE”','Enter the real unit cost in Edit (it is ₱0 now).'],
+ [/^No unit cost/,'nocost','No unit cost','Enter the unit cost in Edit.'],
+ [/^Expiry was written/,'expiry','Check expiry','Check the expiry date against the box and fix it in Edit if needed.'],
+ [/^Name differs/,'name','Check name','Compare the name with the box and correct it in Edit.']];
+const flagLines=p=>String(p.note||'').split('\n').map(x=>x.trim()).filter(Boolean);
+function flagInfo(line){for(const t of FLAG_TYPES)if(t[0].test(line))return{k:t[1],label:t[2],todo:t[3],text:line};return{k:'other',label:'Needs review',todo:'Review this product in Edit.',text:line}}
+const FLAG_ORDER=['noprice','costhigh','name','bcblank','bcshare','bcused','costfree','nocost','expiry','nobar','other'];
+const flagItems=p=>flagLines(p).map(flagInfo).sort((a,b)=>FLAG_ORDER.indexOf(a.k)-FLAG_ORDER.indexOf(b.k));
+const flagHas=(p,f)=>!!p.note&&(f===true||f==='all'||flagItems(p).some(i=>i.k===f));
+function flagBadge(p){const L=flagItems(p);if(!L.length)return '';const lab=[...new Set(L.map(i=>i.label))];
+  return ' <button class="flg" onclick="flagView(\''+p.id+'\')" title="'+esc(lab.join(', '))+' — tap for details">⚠ '+esc(lab[0])+(lab.length>1?' <i>+'+(lab.length-1)+'</i>':'')+'</button>'}
+function flagPill(){const P=S.products.filter(p=>p.note),n=P.length;if(!n&&!S.iv.flag)return '';
+  let h='<button class="ivp fl'+(S.iv.flag?' on':'')+'" onclick="ivSet(\'flag\','+(S.iv.flag?'false':'true')+')">⚠ Needs review ('+n+')</button>';
+  if(S.iv.flag){const c={},lb={};P.forEach(p=>{const seen=new Set();flagItems(p).forEach(i=>{if(!seen.has(i.k)){seen.add(i.k);c[i.k]=(c[i.k]||0)+1;lb[i.k]=i.label}})});
+    h+='<select onchange="ivSet(\'flag\',this.value===\'all\'?true:this.value)"><option value="all">All issues ('+n+')</option>'+Object.keys(c).sort((a,b)=>c[b]-c[a]).map(k=>'<option value="'+k+'"'+(S.iv.flag===k?' selected':'')+'>'+esc(lb[k])+' ('+c[k]+')</option>').join('')+'</select>'}
+  return h}
+function flagBox(p){return '<div class="flbox"><b>⚠ Needs review</b><ul>'+flagItems(p).map(i=>'<li><strong>'+esc(i.label)+'</strong><div>'+esc(i.text)+'</div><div class="td">→ What to do: '+esc(i.todo)+'</div></li>').join('')+'</ul></div>'}
 function flagView(id){const p=prod(id);if(!p)return;
   modal('<h3 style="margin-top:0;color:var(--red)">'+esc(p.name)+'</h3>'+flagBox(p)+
    '<div class="sm" style="margin-bottom:12px">Fix the details with Edit, then press “Mark as fixed” to remove the warning.</div>'+
