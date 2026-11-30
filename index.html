@@ -723,6 +723,7 @@ function ivList(){
   if(I.cat&&p.category!==I.cat)return false;
   if(I.sup&&p.supplier!==I.sup)return false;
   if(I.flag&&!flagHas(p,I.flag))return false;
+  if(I.grp&&grpOf(p)!==I.grp)return false;
   if(I.mov&&iMov((sm[p.id]||{}).qty||0)[1]!==I.mov)return false;
   return true}).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>({p,n30:(sm[p.id]||{}).qty||0}));
 }
@@ -739,7 +740,7 @@ function invRows(){
  const rows=L.slice((S.iv.pg-1)*n,S.iv.pg*n);
  return rows.map(({p,n30})=>{
   const st=iStat(p),pu=p.cost>0?p.price-p.cost:null,mg=pu!=null&&p.price>0?pu/p.price*100:null,mv=iMov(n30),sn=supName(p.supplier);
-  return '<tr><td><div class="pn"><span class="pi">'+ivi('cap',18)+'</span><div><b>'+esc(p.name)+(p.rx?' <span class="tag r">Rx</span>':'')+'</b>'+flagBadge(p)+(p.generic?'<div class="sm">'+esc(p.generic)+'</div>':'')+(p.itemNo?'<span class="bc" style="margin-right:4px">Item '+esc(p.itemNo)+'</span>':'')+(p.barcode?'<span class="bc">'+esc(p.barcode)+'</span>':'')+'</div></div></td>'+
+  return '<tr><td><div class="pn"><span class="pi">'+ivi('cap',18)+'</span><div><b>'+esc(p.name)+(p.rx?' <span class="tag r">Rx</span>':'')+'</b>'+grpTag(p)+flagBadge(p)+(p.generic?'<div class="sm">'+esc(p.generic)+'</div>':'')+(p.itemNo?'<span class="bc" style="margin-right:4px">Item '+esc(p.itemNo)+'</span>':'')+(p.barcode?'<span class="bc">'+esc(p.barcode)+'</span>':'')+'</div></div></td>'+
   '<td>'+esc(p.category)+'</td><td>'+(sn?'<span class="sup">'+esc(sn)+'</span>':'<span class="sm">—</span>')+'</td>'+
   '<td>'+(p.expiry?esc(p.expiry)+' '+expTag(p.expiry):'<span class="sm">—</span>')+'</td>'+
   '<td class="r'+(st==='in'?'':' neg')+'"><b>'+p.stock+'</b> pcs</td><td class="r">'+(p.cost>0?peso(p.cost):'<span class="sm">not set</span>')+'</td><td class="r"><b>'+peso(p.price)+'</b></td>'+
@@ -748,7 +749,7 @@ function invRows(){
   '<td><span class="mvb '+mv[1]+'">'+mv[0]+'</span><div class="sm">'+n30+' sold</div></td>'+
   '<td><div class="ia"><button title="View" onclick="viewProd(\''+p.id+'\')">'+ivi('eye')+'</button><button title="Edit" onclick="prodForm(\''+p.id+'\')">'+ivi('edit')+'</button><button title="Delete" onclick="del(\'products\',\''+p.id+'\')">'+ivi('trash')+'</button></div></td></tr>'}).join('')||'<tr><td colspan="10" class="sm" style="padding:22px;text-align:center">No products found.</td></tr>'}
 function invHTML(){
- const I=S.iv,sm=soldMap(Date.now()-30*864e5),P=S.products;
+ const I=S.iv,sm=soldMap(Date.now()-30*864e5),P=S.products.filter(p=>!I.grp||grpOf(p)===I.grp);
  let lowc=0,outexp=0,fast=0,units=0;
  P.forEach(p=>{const st=iStat(p);if(st==='low'||st==='crit')lowc++;if(st==='out'||st==='exp')outexp++;if(((sm[p.id]||{}).qty||0)>=10)fast++;units+=Math.max(+p.stock||0,0)});
  const cats=[...new Set(P.map(p=>p.category).filter(Boolean))].sort();
@@ -1038,7 +1039,7 @@ function voidedHTML(){
 </script>
 <script id="v9js">
 /* ===== v9: receipt layout copied from the Umbrella Pharmacy receipt (name + address are the only changes) ===== */
-const STORE={name:'800+ PHARMACY',addr:''};   // <- put the store address here, e.g. 'Street, City, Philippines'
+const STORE={name:'800+ PHARMACY',addr:'Unit 1 Domingo, Gabi, Cordova'};   // <- store address printed on receipts, shift readings and return slips
 function receipt(s,id,hist){
   const dash='<div style="border-top:2px dashed #000;margin:10px 0"></div>',
         row=(l,r,b)=>'<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline'+(b?';font-weight:800':'')+'"><span>'+l+'</span><span>'+r+'</span></div>',
@@ -2089,7 +2090,7 @@ const flagItems=p=>flagLines(p).map(flagInfo).sort((a,b)=>FLAG_ORDER.indexOf(a.k
 const flagHas=(p,f)=>!!p.note&&(f===true||f==='all'||flagItems(p).some(i=>i.k===f));
 function flagBadge(p){const L=flagItems(p);if(!L.length)return '';const lab=[...new Set(L.map(i=>i.label))];
   return ' <button class="flg" onclick="flagView(\''+p.id+'\')" title="'+esc(lab.join(', '))+' — tap for details">⚠ '+esc(lab[0])+(lab.length>1?' <i>+'+(lab.length-1)+'</i>':'')+'</button>'}
-function flagPill(){const P=S.products.filter(p=>p.note),n=P.length;if(!n&&!S.iv.flag)return '';
+function flagPill(){const P=S.products.filter(p=>p.note&&(!S.iv.grp||grpOf(p)===S.iv.grp)),n=P.length;if(!n&&!S.iv.flag)return '';
   let h='<button class="ivp fl'+(S.iv.flag?' on':'')+'" onclick="ivSet(\'flag\','+(S.iv.flag?'false':'true')+')">⚠ Needs review ('+n+')</button>';
   if(S.iv.flag){const c={},lb={};P.forEach(p=>{const seen=new Set();flagItems(p).forEach(i=>{if(!seen.has(i.k)){seen.add(i.k);c[i.k]=(c[i.k]||0)+1;lb[i.k]=i.label}})});
     h+='<select onchange="ivSet(\'flag\',this.value===\'all\'?true:this.value)"><option value="all">All issues ('+n+')</option>'+Object.keys(c).sort((a,b)=>c[b]-c[a]).map(k=>'<option value="'+k+'"'+(S.iv.flag===k?' selected':'')+'>'+esc(lb[k])+' ('+c[k]+')</option>').join('')+'</select>'}
@@ -2104,5 +2105,24 @@ async function flagFix(id){const r=await sb.from('products').update({import_note
   const p=prod(id);if(p)p.note='';closeModal();try{await load('products')}catch(e){}render()}
 (function(){const v=viewProd;viewProd=function(id){v(id);const p=prod(id),m=document.querySelector('#modal .mb');if(p&&p.note&&m){const h=m.querySelector('h3');if(h)h.insertAdjacentHTML('afterend',flagBox(p))}}})();
 (function(){const f=prodForm;prodForm=function(id){f(id);const p=id&&prod(id),m=document.querySelector('#modal .mb');if(p&&p.note&&m){const h=m.querySelector('h3');if(h)h.insertAdjacentHTML('afterend',flagBox(p)+'<div style="margin:-4px 0 10px"><button class="flfix" onclick="flagFix(\''+p.id+'\')">Mark as fixed</button></div>')}}})();
+</script>
+
+<style id="v24css">
+.gtag{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;font-size:10.5px;font-weight:700;line-height:17px;vertical-align:middle;border:1px solid}
+.gtag.inh{background:#e8f0ff;border-color:#9db8f2;color:#1f4aa8}
+.gtag.con{background:#f1e8ff;border-color:#c3a6ee;color:#5b2ea6}
+</style>
+<script id="v24js">
+/* ===== v24: "In house" (***) and "Consignment" (**) tabs — products are grouped by the stars at the start of their name ===== */
+const GRP_LABEL={inh:'In house',con:'Consignment'};
+function grpOf(p){const n=String(p.name||'').trim();return /^\*{3}/.test(n)?'inh':/^\*{2}/.test(n)?'con':''}
+function grpTag(p){const g=grpOf(p);return g&&!S.iv.grp?' <span class="gtag '+g+'">'+GRP_LABEL[g]+'</span>':''}
+NAV[1][1].splice(1,0,['inh','In house','box'],['con','Consignment','truck']);
+TITLES.inh=['In house','Products made or packed by the store (names start with ***)'];
+TITLES.con=['Consignment','Consignment items (names start with **)'];
+ROLE_TABS.warehouse.push('inh','con');ROLE_TABS.manager.push('inh','con');
+(function(){const a=adminHTML;adminHTML=function(){const t=S.tab;if(t==='inh'||t==='con'){S.iv.grp=t;S.tab='inv';try{return a()}finally{S.tab=t}}S.iv.grp='';return a()}})();
+(function(){const g=go;go=function(t){if(S.iv)S.iv.pg=1;return g(t)}})();
+(function(){const f=prodForm;prodForm=function(id){f(id);const g=S.tab==='inh'?'*** ':S.tab==='con'?'** ':'';if(!id&&g){const e=$('f1');if(e&&!e.value)e.value=g}}})();
 </script>
 </body></html>
