@@ -761,7 +761,7 @@ function invHTML(){
  '<select onchange="ivSet(\'sup\',this.value)"><option value="">All Suppliers</option>'+S.suppliers.map(s=>'<option value="'+s.id+'"'+(I.sup===s.id?' selected':'')+'>'+esc(s.name)+'</option>').join('')+'</select>'+
  '<select onchange="ivSet(\'mov\',this.value)"><option value="">All Movement</option>'+[['f','Fast moving'],['m','Moderate'],['s','Slow moving'],['n','No sales']].map(m=>'<option value="'+m[0]+'"'+(I.mov===m[0]?' selected':'')+'>'+m[1]+'</option>').join('')+'</select>'+
  '<span class="sp"></span><label class="shw">Show <select onchange="ivSet(\'n\',this.value)">'+[10,25,50,100].map(n=>'<option'+(I.n===n?' selected':'')+'>'+n+'</option>').join('')+'</select></label>'+
- '<input class="q" placeholder="Search name, generic, barcode…" value="'+esc(S.q)+'" oninput="ivSearch(this.value)"><button onclick="exportInv()">⬇ CSV</button><button class="p" onclick="prodForm()">+ Add Product</button></div>'+
+ '<input class="q" placeholder="Search name, generic, barcode…" value="'+esc(S.q)+'" oninput="ivSearch(this.value)"><button id="exb" onclick="exportInv()" title="Exports exactly the products shown by the filters above">⬇ Export Excel ('+ivList().length+')</button><button class="p" onclick="prodForm()">+ Add Product</button></div>'+
  (S.low?'<div class="chip">Low stock only <button onclick="S.low=false;render()" aria-label="Clear filter">✕</button></div>':'')+
  '<div class="ivlg"><b style="color:var(--tx)">Product Movement:</b><span><i style="background:#2e7d32"></i>Fast = 10+ sold / 30 days</span><span><i style="background:#2563eb"></i>Moderate = 3–9</span><span><i style="background:#d97706"></i>Slow = 1–2</span><span><i style="background:#8a8a8a"></i>Inactive / No sales</span><em>Auto-calculated from last 30 days of sales</em></div>'+
  '<div class="ivt"><div class="tbl"><table><thead><tr><th>Product</th><th>Category</th><th>Supplier</th><th>Expiry date</th><th class="r">Stock</th><th class="r">Cost</th><th class="r">Sell price</th><th class="r">Profit / margin</th><th>Status</th><th>Movement</th><th>Actions</th></tr></thead><tbody id="it">'+invRows()+'</tbody></table></div><div class="ipg" id="ipg">'+ivPager()+'</div></div>'}
@@ -2079,13 +2079,13 @@ const FLAG_TYPES=[
  [/already used by another product/,'bcused','Barcode already used','Another product already has this barcode. Add the correct one in Edit.'],
  [/^No sale price/,'noprice','No sale price','Enter the sale price in Edit. Until then it sells at ₱0.'],
  [/higher than the sale price/,'costhigh','Cost above price','Check the unit cost and sale price in Edit — one of them may be a typo.'],
- [/^Unit cost was/,'costfree','Cost was “FREE”','Enter the real unit cost in Edit (it is ₱0 now).'],
+ [/^Unit cost was/,'nocost','No unit cost','The file said “FREE” for the cost, so it was saved as ₱0. Enter the real unit cost in Edit.'],
  [/^No unit cost/,'nocost','No unit cost','Enter the unit cost in Edit.'],
  [/^Expiry was written/,'expiry','Check expiry','Check the expiry date against the box and fix it in Edit if needed.'],
  [/^Name differs/,'name','Check name','Compare the name with the box and correct it in Edit.']];
 const flagLines=p=>String(p.note||'').split('\n').map(x=>x.trim()).filter(Boolean);
 function flagInfo(line){for(const t of FLAG_TYPES)if(t[0].test(line))return{k:t[1],label:t[2],todo:t[3],text:line};return{k:'other',label:'Needs review',todo:'Review this product in Edit.',text:line}}
-const FLAG_ORDER=['noprice','costhigh','name','bcblank','bcshare','bcused','costfree','nocost','expiry','nobar','other'];
+const FLAG_ORDER=['noprice','costhigh','name','bcblank','bcshare','bcused','nocost','expiry','nobar','other'];
 const flagItems=p=>flagLines(p).map(flagInfo).sort((a,b)=>FLAG_ORDER.indexOf(a.k)-FLAG_ORDER.indexOf(b.k));
 const flagHas=(p,f)=>!!p.note&&(f===true||f==='all'||flagItems(p).some(i=>i.k===f));
 function flagBadge(p){const L=flagItems(p);if(!L.length)return '';const lab=[...new Set(L.map(i=>i.label))];
@@ -2124,5 +2124,28 @@ ROLE_TABS.warehouse.push('inh','con');ROLE_TABS.manager.push('inh','con');
 (function(){const a=adminHTML;adminHTML=function(){const t=S.tab;if(t==='inh'||t==='con'){S.iv.grp=t;S.tab='inv';try{return a()}finally{S.tab=t}}S.iv.grp='';return a()}})();
 (function(){const g=go;go=function(t){if(S.iv)S.iv.pg=1;return g(t)}})();
 (function(){const f=prodForm;prodForm=function(id){f(id);const g=S.tab==='inh'?'*** ':S.tab==='con'?'** ':'';if(!id&&g){const e=$('f1');if(e&&!e.value)e.value=g}}})();
+</script>
+
+<script id="v25js">
+/* ===== v25: Inventory export = exactly what the current filters show (status, review type, group, category, supplier, search …) ===== */
+(function(){const p=ivPaint;ivPaint=function(){p();const b=$('exb');if(b)b.textContent='⬇ Export Excel ('+ivList().length+')'}})();
+function exportInv(){
+  const L=ivList().map(x=>x.p);
+  if(!L.length){alert('Nothing to export — no products match the current filters.');return}
+  const I=S.iv,sup=id=>(S.suppliers.find(s=>s.id===id)||{}).name||'',txt=x=>x?'="'+String(x).replace(/"/g,'""')+'"':'',
+    ST={exp:'Expired',out:'Out of stock',crit:'Critical',low:'Low stock','in':'In stock'},
+    head=['Item no.','Name','Generic name','Category','Barcode','Supplier','Unit cost','Sale price','Stock','Reorder level','Expiry date','Status','Group','Needs review','Prescription only'],
+    rows=L.map(p=>[txt(p.itemNo),p.name,p.generic,p.category,txt(p.barcode),sup(p.supplier),p.cost||0,p.price,p.stock,p.reorder,p.expiry||'',ST[iStat(p)],GRP_LABEL[grpOf(p)]||'Regular',flagItems(p).map(i=>i.label).join(' | '),p.rx?'Yes':'No']);
+  const slug=t=>String(t).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  const parts=[];
+  if(S.tab==='inh'||S.tab==='con')parts.push(slug(GRP_LABEL[S.tab]));
+  if(I.f&&I.f!=='all')parts.push({exp:'expired',crit:'critical',low:'low-stock','in':'in-stock'}[I.f]);
+  if(S.low)parts.push('low-stock');
+  if(I.flag){const f=I.flag===true?'needs-review':(FLAG_TYPES.find(t=>t[1]===I.flag)||[0,0,I.flag])[2];parts.push(slug(f))}
+  if(I.cat)parts.push(slug(I.cat));
+  if(I.sup)parts.push(slug(sup(I.sup)).slice(0,30));
+  if(I.mov)parts.push({f:'fast-moving',m:'moderate',s:'slow-moving',n:'no-sales'}[I.mov]);
+  if(S.q)parts.push('search-'+slug(S.q).slice(0,20));
+  dlCSV('inventory-'+(parts.length?[...new Set(parts)].join('-')+'-':'all-')+new Date().toISOString().slice(0,10)+'.csv',head,rows)}
 </script>
 </body></html>
