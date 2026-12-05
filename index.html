@@ -499,7 +499,7 @@ function dashHTML(){
   const kc=(ic,cl,val,l,tag)=>'<div class="card kc"><div class="kic '+cl+'">'+ic+'</div><b class="kv">'+val+'</b><span class="kl">'+l+'</span>'+(tag||'')+'</div>';
   const seg='<div class="seg3">'+[['today','Today'],['week','7 days'],['month','Month']].map(x=>'<button class="'+(S.sr===x[0]?'on':'')+'" onclick="S.sr=\''+x[0]+'\';render()">'+x[1]+'</button>').join('')+'</div>';
   const cmp=pc==null?'':'<span class="dl '+(pc>=0?'up':'dn')+'">'+(pc>=0?'↑ ':'↓ ')+Math.abs(pc).toFixed(1)+'% vs '+pl+'</span>';
-  const tr=rng(S.tr),tl=S.sales.filter(s=>s.ts>=tr[0]&&s.ts<tr[1]).sort((a,b)=>b.ts-a.ts),sh=tl.slice(0,S.tn);
+  const tr=rng(S.tr),tl=S.sales.filter(s=>!s.isReturn&&s.ts>=tr[0]&&s.ts<tr[1]).sort((a,b)=>b.ts-a.ts),sh=tl.slice(0,S.tn);
   const lowRows=low.slice().sort((a,b)=>a.stock-b.stock).slice(0,6).map(p=>'<tr><td><b>'+esc(p.name)+'</b><div class="sm">'+esc(p.generic||p.category||'')+'</div></td><td>'+p.stock+' pcs</td><td>'+(p.stock<=Math.floor((p.reorder||0)/2)?'<span class="tag r">Critical</span>':'<span class="tag w">Low</span>')+'</td></tr>').join('');
   const exp=S.products.filter(p=>p.expiry&&days(p.expiry)<90).sort((a,b)=>a.expiry<b.expiry?-1:1).slice(0,6);
   const act=[].concat(S.stockins.map(x=>({ts:x.ts,t:'<span><b>Stock in</b> +'+x.qty+' × '+esc(x.name)+'</span>'})),S.sales.slice(0,60).map(s=>({ts:s.ts,t:'<span><b>Sale '+rcp(s)+'</b> · '+peso(s.total)+' · '+esc(s.cashier)+'</span>'}))).sort((a,b)=>b.ts-a.ts).slice(0,7);
@@ -2235,5 +2235,13 @@ printRcp=function(){
     setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){window.print()}},150)}catch(e){window.print()}};
   const im=d.querySelector('img');
   if(im&&!im.complete){im.onload=im.onerror=()=>setTimeout(go,50)}else setTimeout(go,150)};
+</script>
+<script id="v30js">
+/* ===== v30: voided sales older than 20 days are deleted automatically (admin session, once per load); refunds are listed only under "Returns & refunds" ===== */
+S.purged=false;
+(function(){const l0=load;load=async function(n){const r=await l0(n);
+  if(n==='sales'&&!S.purged&&isAdmin()){S.purged=true;try{const {data}=await sb.rpc('purge_old_voided');if(data>0){await load('sales');render()}}catch(e){}}
+  return r}})();
+(function(){const r=voidedHTML;voidedHTML=function(){return S.voided.length?r().replace('</h3>','</h3><div class="sm" style="margin:-4px 0 8px">Voided sales are deleted automatically 20 days after they were voided.</div>'):''}})();
 </script>
 </body></html>
