@@ -2244,4 +2244,35 @@ S.purged=false;
   return r}})();
 (function(){const r=voidedHTML;voidedHTML=function(){return S.voided.length?r().replace('</h3>','</h3><div class="sm" style="margin:-4px 0 8px">Voided sales are deleted automatically 20 days after they were voided.</div>'):''}})();
 </script>
+<script id="v31js">
+/* ===== v31: "Void or return any sale" is split into Active / Returned / Voided, and refund rows never appear as sales ===== */
+S.fs.v='act';
+function fsRet(s){const m={};(S.returns||[]).filter(r=>r.sale_id===s.id).forEach(r=>(r.items||[]).forEach(i=>{m[i.id]=(m[i.id]||0)+(+i.qty||0)}));
+  const bought=(s.items||[]).reduce((a,i)=>a+(+i.qty||0),0),got=Object.values(m).reduce((a,b)=>a+b,0);
+  return{any:got>0,full:bought>0&&got>=bought,got,bought}}
+function fsRow(s,kind){
+  const R=fsRet(s),v=kind==='void',tag=v?'<span class="tag w">VOIDED</span> ':R.full?'<span class="tag w">RETURNED</span> ':R.any?'<span class="tag">partly returned</span> ':'';
+  return '<div class="fsl"><div>'+tag+'<b>'+esc(rcp(s))+'</b> <span class="sm">· '+fT(new Date(s.ts).toISOString())+' · '+esc(s.cashier||'')+' · '+esc(s.pay||'')+(v?' · voided by '+esc(s.voidedBy||'?')+(s.voidReason?' ('+esc(s.voidReason)+')':''):'')+'</span><div class="sm">'+esc((s.items||[]).map(i=>i.qty+'× '+i.name).join(', ').slice(0,110))+'</div></div><b>'+peso(s.total)+'</b><div class="b"><button onclick="openRcp(\''+s.id+'\')">View</button>'+
+   (v||R.full?'':'<button onclick="fsReturn(\''+s.id+'\')">Return</button><button class="x" onclick="voidAsk(\''+s.id+'\')">Void</button>')+(!v&&R.full?'<button onclick="fsReturn(\''+s.id+'\')">Details</button>':'')+'</div></div>'}
+function fsPool(){
+  const base=S.sales.filter(s=>!s.isReturn&&!s.pending);
+  if(S.fs.v==='void')return S.voided.slice().sort((a,b)=>b.ts-a.ts);
+  if(S.fs.v==='ret')return base.filter(s=>fsRet(s).any);
+  return base.filter(s=>!fsRet(s).full)}
+function fsList(){
+  const q=S.fs.q.trim().toLowerCase(),d=S.fs.d;
+  let L=fsPool();
+  if(d)L=L.filter(s=>fYMD(new Date(s.ts))===d);
+  if(q)L=L.filter(s=>rcp(s).toLowerCase().includes(q)||String(s.cashier||'').toLowerCase().includes(q)||String(Math.round(s.total*100)/100)===q||(s.items||[]).some(i=>String(i.name||'').toLowerCase().includes(q)));
+  const n=L.length;L=L.slice(0,40);
+  return (n?L.map(s=>fsRow(s,S.fs.v==='void'?'void':'')).join(''):'<div class="sm" style="padding:10px 0">Nothing here.</div>')+(n>40?'<div class="sm" style="padding-top:8px">Showing 40 of '+n+'. Narrow it down with a date or receipt number.</div>':'')}
+function fsTab(k){S.fs.v=k;const e=$('fsc');if(e)e.outerHTML=fsHTML()}
+function fsHTML(){
+  if(!isAdmin())return '';
+  const t=(k,l)=>'<button class="'+(S.fs.v===k?'on':'')+'" onclick="fsTab(\''+k+'\')">'+l+'</button>';
+  return '<div class="card" id="fsc" style="margin-top:14px"><h3 style="margin-top:0">Void or return any sale</h3><div class="sm">Admins can void or return a sale from any date — there is no day limit. Sales that are already returned or voided are kept on their own tabs.</div>'+
+  '<div class="seg3" style="margin:10px 0">'+t('act','Active sales')+t('ret','Returned')+t('void','Voided ('+S.voided.length+')')+'</div>'+
+  '<div class="fsq"><input id="fsq" autocomplete="off" placeholder="Receipt no. (e.g. 8820), cashier, product or amount…" value="'+esc(S.fs.q)+'" oninput="S.fs.q=this.value;fsPaint()"><input type="date" id="fsd" value="'+esc(S.fs.d)+'" max="'+todayStr()+'" onchange="S.fs.d=this.value;fsPaint()"><button onclick="S.fs.q=\'\';S.fs.d=\'\';fsTab(S.fs.v)">Clear</button></div>'+
+  '<div id="fsl">'+fsList()+'</div></div>'}
+</script>
 </body></html>
