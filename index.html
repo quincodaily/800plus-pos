@@ -2187,4 +2187,53 @@ function fsHTML(){
   if(S._rk!==undefined&&S._rk!==k){try{clearSale();S.discOK=false;S.saleType='';S.mg=null;S.ap=[];S.repLoaded=null;const m=document.getElementById('modal');if(m&&typeof closeModal==='function')closeModal()}catch(e){console.error(e)}}
   S._rk=k;return r0.apply(this,arguments)}})();
 </script>
+<script id="v28js">
+/* ===== v28: receipt redesigned to match the pharmacy's printed receipt (58mm paper, logo on top) ===== */
+STORE.addr='Unit 1 Domingo Bldg. Gabi, Cordova, Cebu';STORE.tin='TIN 443-475-414-00000';STORE.phone='+63 32 266 2309';
+const RC_LOGO='data:image/png;base64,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';
+receipt=function(s,id,hist){
+  const dash='<div style="border-top:1.5px dashed #000;margin:7px 0"></div>',
+    row=(l,r,b)=>'<div style="display:flex;justify-content:space-between;gap:6px;align-items:baseline'+(b?';font-weight:900;font-size:13px':'')+'"><span>'+l+'</span><span>'+r+'</span></div>',
+    n=(s.items||[]).reduce((a,i)=>a+(+i.qty||0),0),d=new Date(s.ts),tag=saleTag(s),
+    dl=s.discType==='senior'?'Senior discount (ID '+esc(s.idNo)+')':s.discType==='pwd'?'PWD discount (ID '+esc(s.idNo)+')':s.discType==='percent'?((tag?tag.label+' discount (':'Discount (')+esc(s.discVal)+'%)'):'Discount',
+    pay={cash:'Cash',gcash:'GCash',card:'Card'}[s.pay]||esc(s.pay),
+    dt=d.toLocaleDateString('en-US')+', '+d.toLocaleTimeString('en-US');
+  modal((hist?'':'<div class="noprint okh"><span class="okc">✓</span><div><b>Sale confirmed</b><div class="sm">Total '+peso(s.total)+(s.change>0?' · Change '+peso(s.change):'')+'</div></div></div>')+
+  '<div class="rc" style="font:700 11.5px/1.35 \'Courier New\',Courier,monospace;color:#000;background:#fff;padding:14px 10px 18px;border-radius:10px;max-width:300px;margin:0 auto">'+
+  '<div style="text-align:center"><img src="'+RC_LOGO+'" alt="" style="width:62%;max-width:34mm;height:auto;display:block;margin:0 auto 4px"></div>'+
+  '<div style="text-align:center;font-size:14px;font-weight:900">800+PLUS PHARMACY</div>'+
+  '<div style="text-align:center;font-size:11px;margin:2px 0 8px">'+esc(STORE.addr)+'<br>'+esc(STORE.tin)+'</div>'+
+  '<div>Order #'+rcp(s)+'</div>'+
+  (tag?'<div>Customer: '+esc(tag.name)+' ('+esc(tag.label)+')</div>':'')+
+  '<div>Total Qty: '+n+'</div><div>'+dt+'</div>'+(hist?'<div style="text-align:center;font-weight:900;margin-top:4px">*** REPRINT ***</div>':'')+dash+
+  (s.items||[]).map(i=>'<div style="margin-bottom:4px"><div>'+esc(i.name)+'</div><div style="display:flex;justify-content:space-between;padding-left:10px"><span>'+i.qty+' x '+(+i.price).toFixed(2)+'</span><span>'+(i.qty*i.price).toFixed(2)+'</span></div></div>').join('')+dash+
+  row('Subtotal:',(+s.subtotal).toFixed(2))+
+  (s.discount?row(dl+':','-'+(+s.discount).toFixed(2)):'')+
+  row('TOTAL:',(+s.total).toFixed(2),1)+dash+
+  row(pay+':',(+s.cash).toFixed(2))+
+  row('Change Given:',(+s.change).toFixed(2))+dash+
+  '<div style="text-align:center;font-size:11px">Thank you for shopping with us!<br>For feedback and inquires please call<br>'+esc(STORE.phone)+'<br>" Your Health is Our Priority"</div>'+
+  '</div>'+
+  '<div class="noprint rcb"><button class="g" onclick="printRcp()">🖨 Print receipt</button><button class="p" onclick="closeModal();render()">'+(hist?'Close':'New sale')+'</button></div>')};
+printRcp=function(){
+  const el=document.querySelector('#modal .rc');if(!el){window.print();return}
+  printDoc('Receipt',el.outerHTML+'<div style="height:20mm"></div>','@page{size:58mm auto;margin:0}html,body{margin:0;padding:0;background:#fff}body{width:48mm;margin:0 auto;padding:2mm 0;color:#000;font:700 10.5px \'Courier New\',Courier,monospace;-webkit-print-color-adjust:exact;print-color-adjust:exact}.rc{padding:0!important;border-radius:0!important;background:#fff!important;max-width:none!important;font-size:10.5px!important}.rc img{width:60%!important}')};
+</script>
+<script id="v29js">
+/* ===== v29: print preview shows exactly one receipt (page height = receipt height) ===== */
+printRcp=function(){
+  const el=document.querySelector('#modal .rc');if(!el){window.print();return}
+  const old=$('rcf');if(old)old.remove();
+  const f=document.createElement('iframe');f.id='rcf';f.style.cssText='position:fixed;left:-300mm;top:0;width:58mm;height:400mm;border:0;opacity:0;pointer-events:none';document.body.appendChild(f);
+  const css='html,body{margin:0;padding:0;background:#fff}body{width:48mm;margin:0 auto;padding:2mm 0 0;color:#000;font:700 10.5px \'Courier New\',Courier,monospace;-webkit-print-color-adjust:exact;print-color-adjust:exact}.rc{padding:0!important;border-radius:0!important;background:#fff!important;max-width:none!important;font-size:10.5px!important}.rc img{width:60%!important}';
+  const d=f.contentWindow.document;d.open();d.write('<!doctype html><html><head><meta charset="utf-8"><title>Receipt</title><style id="pg">@page{size:58mm 200mm;margin:0}'+css+'</style></head><body>'+el.outerHTML+'<div id="end" style="height:1px"></div></body></html>');d.close();
+  const go=()=>{try{
+    const h=d.getElementById('end').getBoundingClientRect().top;               // content height in px
+    const mm=Math.ceil(h*25.4/96)+8;                                             // + a little paper to tear
+    d.getElementById('pg').textContent=d.getElementById('pg').textContent.replace('58mm 200mm','58mm '+mm+'mm');
+    f.style.height=mm+'mm';
+    setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){window.print()}},150)}catch(e){window.print()}};
+  const im=d.querySelector('img');
+  if(im&&!im.complete){im.onload=im.onerror=()=>setTimeout(go,50)}else setTimeout(go,150)};
+</script>
 </body></html>
